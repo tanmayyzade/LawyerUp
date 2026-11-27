@@ -20,7 +20,7 @@ The setup script installs PostgreSQL 16 with Homebrew if `psql` isn't found. If 
 | Role | Email |
 |---|---|
 | Client | client@lawyerup.dev |
-| Lawyer | lawyer@lawyerup.dev (Adv. Aditi Deshmukh, Fort) |
+| Lawyer | lawyer@lawyerup.dev |
 | Admin | admin@lawyerup.dev |
 
 In development, the sign-up OTP is shown on screen and printed in the server log, because no SMS is sent.
