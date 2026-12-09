@@ -19,3 +19,9 @@ test('going live removes every sample account and its bookings, and keeps real a
   assert.equal((await query(`SELECT count(*)::int AS n FROM users WHERE id = $1`, [real.user.id])).rows[0].n, 1);
   assert.equal(await removeDemoData(), 0);   // second run does nothing
 });
+
+test('sender addresses are parsed for the email API', async () => {
+  const { _parseFromForTests: parse } = await import('../src/providers/email.js');
+  assert.deepEqual(parse('LawyerUp <lawyerup.help@gmail.com>'), { name: 'LawyerUp', email: 'lawyerup.help@gmail.com' });
+  assert.deepEqual(parse('hello@x.com'), { name: 'LawyerUp', email: 'hello@x.com' });
+});

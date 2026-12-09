@@ -50,11 +50,14 @@ export const config = {
     maxAttempts: 5,
   },
   email: {
-    provider: env.EMAIL_PROVIDER || 'console',                 // console | resend
+    provider: env.EMAIL_PROVIDER || 'console',                 // console | brevo | resend
+    brevoApiKey: env.BREVO_API_KEY || '',
     resendApiKey: env.RESEND_API_KEY || '',
-    from: env.EMAIL_FROM || 'LawyerUp <hello@getlawyerup.in>',
+    from: env.EMAIL_FROM || 'LawyerUp <no-reply@localhost>',
     replyTo: env.EMAIL_REPLY_TO || '',
   },
+  // Where people write to us; shown on the Contact and Refunds pages.
+  supportEmail: env.SUPPORT_EMAIL || '',
   // Google accounts with these emails become admins when they sign in (comma separated).
   adminEmails: (env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
   kyc: {

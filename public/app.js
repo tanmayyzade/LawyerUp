@@ -1843,7 +1843,7 @@ const viewRefunds = () => prosePage('Cancellation and refunds', 'What happens to
   <h2>Rescheduling</h2><p>You can move a confirmed consultation to another open time with the same advocate up to ${state.meta.freeCancelHours} hours before it starts, at no cost, up to twice.</p>
   <h2>How refunds are paid</h2><p>Refunds go back to the card, UPI account or bank account you paid with. They are started straight away and usually reach you in 5 to 7 working days, depending on your bank.</p>
   <h2>Double payments</h2><p>If you're charged twice for the same booking, the extra payment is refunded in full automatically.</p>
-  <h2>Questions</h2><p>Email <a href="mailto:hello@getlawyerup.in">hello@getlawyerup.in</a> with your booking details.</p>`, true);
+  <h2>Questions</h2><p>Email ${state.meta.supportEmail ? `<a href="mailto:${state.meta.supportEmail}">${state.meta.supportEmail}</a>` : "us through the Help page"} with your booking details.</p>`, true);
 
 const viewPricing = () => prosePage('Pricing', 'What a consultation costs, and who sets the price.', `
   <h2>The advocate's fee</h2><p>Each advocate sets their own fee for a fixed-length session (for example, ₹1,500 for 30 minutes). You see it on their profile before you book.</p>
@@ -1852,7 +1852,7 @@ const viewPricing = () => prosePage('Pricing', 'What a consultation costs, and w
   <h2>Payments</h2><p>Payments are processed securely by Razorpay in Indian rupees. You can pay by UPI, card or net banking. LawyerUp never sees or stores your card details.</p>`, true);
 
 const viewContact = () => prosePage('Contact us', 'We usually reply within one working day.', `
-  <h2>Email</h2><p><a href="mailto:hello@getlawyerup.in">hello@getlawyerup.in</a> for bookings, payments, refunds and anything else.</p>
+  <h2>Email</h2><p>${state.meta.supportEmail ? `<a href="mailto:${state.meta.supportEmail}">${state.meta.supportEmail}</a>` : "us through the Help page"} for bookings, payments, refunds and anything else.</p>
   <h2>Advocates</h2><p>Questions about your profile or verification: the same address, with "Advocate" in the subject.</p>
   <h2>Where we are</h2><p>LawyerUp, Mumbai, Maharashtra, India.</p>
   <h2>Legal help</h2><p>LawyerUp is a booking service, not a law firm, and our team can't give legal advice. For that, book a consultation with an advocate.</p>`, true);

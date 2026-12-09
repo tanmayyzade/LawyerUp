@@ -45,6 +45,7 @@ r.get('/meta', ah(async (_req, res) => {
     platformFeePercent: config.platformFeeBps / 100,
     googleSignIn: Boolean(config.google.clientId && config.google.clientSecret),
     demoMode: config.demoMode || !config.isProd,
+    supportEmail: config.supportEmail || null,
     freeCancelHours: config.freeCancelHours,
     bookingHoldMinutes: config.bookingHoldMinutes,
     payments: { provider: config.payments.provider, razorpayKeyId: config.payments.provider === 'razorpay' ? config.payments.razorpayKeyId : null },
