@@ -49,6 +49,14 @@ export const config = {
     ttlMinutes: 10,
     maxAttempts: 5,
   },
+  email: {
+    provider: env.EMAIL_PROVIDER || 'console',                 // console | resend
+    resendApiKey: env.RESEND_API_KEY || '',
+    from: env.EMAIL_FROM || 'LawyerUp <hello@getlawyerup.in>',
+    replyTo: env.EMAIL_REPLY_TO || '',
+  },
+  // Google accounts with these emails become admins when they sign in (comma separated).
+  adminEmails: (env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
   kyc: {
     provider: env.KYC_PROVIDER || 'sandbox',                    // sandbox | (partner AUA/KUA — see README)
     requiredForBooking: env.REQUIRE_KYC_FOR_BOOKING !== 'false',

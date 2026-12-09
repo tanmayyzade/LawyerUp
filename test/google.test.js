@@ -50,8 +50,7 @@ test('new Google user gets a client account and is asked for a mobile number bef
   const blocked = await agent.post('/api/bookings').send({ lawyerId: l.id, startsAt: new Date().toISOString(), mode: 'video' });
   assert.equal(blocked.body.error.code, 'phone_required');
 
-  const otp = await agent.post('/api/auth/otp/request').send({ phone: '9811122233' });
-  const added = await agent.post('/api/auth/phone').send({ phone: '9811122233', otpCode: otp.body.devCode });
+  const added = await agent.post('/api/auth/phone').send({ phone: '9811122233' });
   assert.equal(added.status, 200);
   assert.equal(added.body.user.phone, '+919811122233');
   assert.equal(added.body.user.needsPhone, false);

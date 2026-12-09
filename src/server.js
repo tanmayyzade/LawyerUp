@@ -8,12 +8,16 @@ await migrate({ log: (m) => console.log(`[db] ${m}`) });
 if (config.demoMode) {
   const { seedIfStale } = await import('./db/seed.js');
   await seedIfStale({ log: (m) => console.log(`[demo] ${m}`) });
+} else if (config.isProd) {
+  // A live site never shows the fictional sample lawyers.
+  const { removeDemoData } = await import('./db/remove-demo-data.js');
+  await removeDemoData({ log: (m) => console.log(`[launch] ${m}`) });
 }
 
 const app = createApp();
 const server = app.listen(config.port, () => {
   console.log(`\n  LawyerUp running at http://localhost:${config.port}`);
-  console.log(`  payments: ${config.payments.provider} · otp: ${config.otp.provider} · kyc: ${config.kyc.provider} · video: ${config.video.provider}\n`);
+  console.log(`  payments: ${config.payments.provider} · email: ${config.email.provider} · kyc: ${config.kyc.provider} · video: ${config.video.provider}\n`);
 });
 
 // Release unpaid holds every minute.

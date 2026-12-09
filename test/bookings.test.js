@@ -126,7 +126,8 @@ test('started consultations cannot be cancelled; only the lawyer can complete; r
   assert.equal((await lawyer.post(`/api/bookings/${booking.id}/complete`).send({})).status, 409);   // not started yet
   assert.equal((await c.post(`/api/bookings/${booking.id}/review`).send({ rating: 5 })).status, 409); // not completed
 
-  await query(`UPDATE bookings SET starts_at = now() - interval '40 minutes', ends_at = now() - interval '10 minutes' WHERE id = $1`, [booking.id]);
+  // Move it into the past, well clear of the demo bookings seeded around today.
+  await query(`UPDATE bookings SET starts_at = now() - interval '60 days', ends_at = now() - interval '60 days' + interval '30 minutes' WHERE id = $1`, [booking.id]);
   assert.equal((await c.post(`/api/bookings/${booking.id}/cancel`).send({})).status, 409);
   assert.equal((await c.post(`/api/bookings/${booking.id}/complete`).send({})).status, 403);
   const other = await login('adv.rohan.mehta@lawyerup.dev');
@@ -139,4 +140,21 @@ test('started consultations cannot be cancelled; only the lawyer can complete; r
   assert.equal((await c.post(`/api/bookings/${booking.id}/review`).send({ rating: 1 })).status, 409);
   const afterCount = (await request(app).get(`/api/lawyers/${lawyerId}`)).body.lawyer.rating_count;
   assert.equal(afterCount, before + 1);
+});
+
+test('a confirmed booking emails the client and the lawyer; a cancellation tells the other side', async () => {
+  const { outbox } = await import('../src/providers/email.js');
+  const c = await newClient('Mailbox Client');
+  outbox.length = 0;
+  const { booking } = await bookAndPay(c, lawyerId, await nextSlot(lawyerId, 16));
+  await new Promise((r) => setTimeout(r, 50));   // notifications are sent after the response
+  const subjects = outbox.map((m) => `${m.to} | ${m.subject}`);
+  assert.ok(outbox.some((m) => m.to === c.user.email && /^Booked:/.test(m.subject)), subjects.join('\n'));
+  assert.ok(outbox.some((m) => m.to === 'lawyer@lawyerup.dev' && /^New consultation:/.test(m.subject)), subjects.join('\n'));
+
+  outbox.length = 0;
+  await c.post(`/api/bookings/${booking.id}/cancel`).send({});
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(outbox.map((m) => m.to), ['lawyer@lawyerup.dev']);
+  assert.match(outbox[0].subject, /^Cancelled:/);
 });

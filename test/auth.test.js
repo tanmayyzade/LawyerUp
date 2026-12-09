@@ -6,29 +6,60 @@ import { app, resetDb, login, pool, query } from './helpers.js';
 before(resetDb);
 after(() => pool.end());
 
-test('registration requires a valid OTP', async () => {
+test('registration requires a valid emailed code', async () => {
   const agent = request.agent(app);
   const phone = '9123456780';
-  const otp = await agent.post('/api/auth/otp/request').send({ phone });
+  const email = 'asha@example.com';
+  const otp = await agent.post('/api/auth/otp/request').send({ email });
   assert.equal(otp.status, 200);
   assert.match(otp.body.devCode, /^\d{6}$/);
 
-  const base = { role: 'client', name: 'Asha', email: 'asha@example.com', phone, password: 'Secret123' };
+  const base = { role: 'client', name: 'Asha', email, phone, password: 'Secret123' };
   const wrongCode = otp.body.devCode === '000000' ? '111111' : '000000';
   const bad = await agent.post('/api/auth/register').send({ ...base, otpCode: wrongCode });
   assert.equal(bad.status, 400);
 
+  // A code sent to one address doesn't work for another.
+  const other = await request(app).post('/api/auth/register').send({ ...base, email: 'someone@example.com', phone: '9123456781', otpCode: otp.body.devCode });
+  assert.equal(other.status, 400);
+
   const ok = await agent.post('/api/auth/register').send({ ...base, otpCode: otp.body.devCode });
   assert.equal(ok.status, 201);
   assert.equal(ok.body.user.role, 'client');
-  assert.equal(ok.body.user.phoneVerified, true);
+  const { rows: [u] } = await query(`SELECT email_verified, phone_verified FROM users WHERE email = $1`, [email]);
+  assert.equal(u.email_verified, true);
+  assert.equal(u.phone_verified, false);
 
   const me = await agent.get('/api/auth/me');
-  assert.equal(me.body.user.email, 'asha@example.com');
+  assert.equal(me.body.user.email, email);
 
-  // OTP cannot be reused, and duplicates are rejected
-  const again = await request(app).post('/api/auth/register').send({ ...base, email: 'x@example.com', otpCode: otp.body.devCode });
+  // Codes can't be reused, and a taken email can't ask for a new one.
+  const again = await request(app).post('/api/auth/register').send({ ...base, otpCode: otp.body.devCode });
   assert.equal(again.status, 400);
+  const taken = await request(app).post('/api/auth/otp/request').send({ email });
+  assert.equal(taken.body.error.code, 'account_exists');
+});
+
+test('forgot password: emailed code sets a new password and signs you in', async () => {
+  const email = 'client@lawyerup.dev';
+  // Unknown addresses get the same answer, with no code.
+  const unknown = await request(app).post('/api/auth/password/forgot').send({ email: 'nobody@example.com' });
+  assert.equal(unknown.status, 200);
+  assert.equal(unknown.body.devCode, undefined);
+
+  const sent = await request(app).post('/api/auth/password/forgot').send({ email });
+  assert.match(sent.body.devCode, /^\d{6}$/);
+  const wrong = await request(app).post('/api/auth/password/reset').send({ email, code: '000000' === sent.body.devCode ? '111111' : '000000', password: 'NewPass123' });
+  assert.equal(wrong.status, 400);
+  const agent = request.agent(app);
+  const ok = await agent.post('/api/auth/password/reset').send({ email, code: sent.body.devCode, password: 'NewPass123' });
+  assert.equal(ok.status, 200);
+  assert.equal((await agent.get('/api/auth/me')).body.user.email, email);
+  assert.equal((await request(app).post('/api/auth/login').send({ email, password: 'NewPass123' })).status, 200);
+  assert.equal((await request(app).post('/api/auth/login').send({ email, password: 'Demo@1234' })).status, 401);
+  // Put the demo password back for the other tests.
+  const again = await request(app).post('/api/auth/password/forgot').send({ email });
+  await request(app).post('/api/auth/password/reset').send({ email, code: again.body.devCode, password: 'Demo@1234' });
 });
 
 test('passwords are hashed, login checks them, logout clears the session', async () => {
@@ -58,7 +89,7 @@ test('role guards: anonymous, client, lawyer, admin', async () => {
 
   // Lawyers can't book; admins can't be created via sign-up
   assert.equal((await lawyer.post('/api/bookings').send({})).status, 403);
-  const otp = await request(app).post('/api/auth/otp/request').send({ phone: '9000000011' });
+  const otp = await request(app).post('/api/auth/otp/request').send({ email: 'e@x.com' });
   const r = await request(app).post('/api/auth/register').send({ role: 'admin', name: 'Evil', email: 'e@x.com', phone: '9000000011', password: 'Secret123', otpCode: otp.body.devCode });
   assert.equal(r.status, 400);
 });
@@ -72,7 +103,7 @@ test('state-changing API calls must be JSON (CSRF defence)', async () => {
 test('new lawyers stay hidden until an admin verifies their Bar Council enrolment', async () => {
   const agent = request.agent(app);
   const phone = '9988776655';
-  const otp = await agent.post('/api/auth/otp/request').send({ phone });
+  const otp = await agent.post('/api/auth/otp/request').send({ email: 'new.lawyer@example.com' });
   const reg = await agent.post('/api/auth/register').send({
     role: 'lawyer', name: 'Adv. New Person', email: 'new.lawyer@example.com', phone, password: 'Secret123', otpCode: otp.body.devCode,
     barCouncil: 'Bar Council of Maharashtra & Goa', enrollmentNumber: 'MAH/9999/2020', enrollmentYear: 2020,

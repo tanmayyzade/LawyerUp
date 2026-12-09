@@ -6,7 +6,8 @@ import { ah, badRequest, conflict, unauthorized, HttpError } from '../lib/errors
 import { issueSession, clearSession, requireAuth } from '../lib/auth.js';
 import { hashPassword, verifyPassword, sha256, rateLimit } from '../lib/security.js';
 import * as v from '../lib/validate.js';
-import { otpProvider } from '../providers/otp.js';
+import { emailProvider, sendEmail } from '../providers/email.js';
+import { codeEmail } from '../lib/emails.js';
 import { kycProvider } from '../providers/kyc.js';
 import jwt from 'jsonwebtoken';
 import { googleEnabled, pkcePair, authorizeUrl, identityFromCode } from '../providers/google.js';
@@ -22,35 +23,69 @@ const publicUser = (u) => ({
   signIn: { password: u.has_password ?? Boolean(u.password_hash), google: u.has_google ?? Boolean(u.google_sub) },
 });
 
-// ---------------------------------------------------------------- OTP
-r.post('/otp/request', limiter(10), ah(async (req, res) => {
-  const phone = v.phone(req.body.phone);
-  const recent = await query(
-    `SELECT count(*)::int AS n FROM otp_codes WHERE phone = $1 AND created_at > now() - interval '10 minutes'`, [phone]);
-  if (recent.rows[0].n >= 5) throw conflict('Too many codes requested. Try again in a few minutes.', 'otp_throttled');
+// ---------------------------------------------------------------- email codes
+const PURPOSES = ['register', 'reset'];
 
+async function issueCode(email, purpose) {
+  const recent = await query(
+    `SELECT count(*)::int AS n FROM otp_codes WHERE target = $1 AND created_at > now() - interval '10 minutes'`, [email]);
+  if (recent.rows[0].n >= 5) throw conflict('Too many codes requested. Try again in a few minutes.', 'otp_throttled');
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
   await query(
-    `INSERT INTO otp_codes (phone, code_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))`,
-    [phone, sha256(`${phone}:${code}`), config.otp.ttlMinutes]);
-  const provider = otpProvider();
-  await provider.send(phone, code);
-  // In development (console provider) we return the code so you can sign up without an SMS gateway.
-  res.json({ sent: true, ...(provider.exposesCodeInDev && (!config.isProd || config.demoMode) ? { devCode: code } : {}) });
-}));
+    `INSERT INTO otp_codes (target, purpose, code_hash, expires_at) VALUES ($1, $2, $3, now() + make_interval(mins => $4))`,
+    [email, purpose, sha256(`${purpose}:${email}:${code}`), config.otp.ttlMinutes]);
+  await sendEmail({ to: email, ...codeEmail(code, purpose) });
+  return code;
+}
+// The console provider (development and tests) hands the code back so you can sign up without email.
+const devCode = (code) => (emailProvider().exposesCodes && (!config.isProd || config.demoMode) ? { devCode: code } : {});
 
-async function consumeOtp(db, phone, code) {
+async function consumeCode(db, email, purpose, code) {
   const { rows: [otp] } = await db.query(
-    `SELECT * FROM otp_codes WHERE phone = $1 AND consumed_at IS NULL AND expires_at > now()
-      ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [phone]);
+    `SELECT * FROM otp_codes WHERE target = $1 AND purpose = $2 AND consumed_at IS NULL AND expires_at > now()
+      ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [email, purpose]);
   if (!otp) throw badRequest('Your code has expired. Request a new one.');
   if (otp.attempts >= config.otp.maxAttempts) throw badRequest('Too many wrong attempts. Request a new code.');
-  if (otp.code_hash !== sha256(`${phone}:${String(code || '').trim()}`)) {
+  if (otp.code_hash !== sha256(`${purpose}:${email}:${String(code || '').trim()}`)) {
     await db.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1', [otp.id]);
     throw badRequest('That code is not correct.');
   }
   await db.query('UPDATE otp_codes SET consumed_at = now() WHERE id = $1', [otp.id]);
 }
+
+// Send a sign-up code to an email address.
+r.post('/otp/request', limiter(10), ah(async (req, res) => {
+  const email = v.email(req.body.email);
+  const taken = await query('SELECT 1 FROM users WHERE lower(email) = $1', [email]);
+  if (taken.rowCount) throw conflict('An account with this email already exists. Sign in instead.', 'account_exists');
+  const code = await issueCode(email, 'register');
+  res.json({ sent: true, ...devCode(code) });
+}));
+
+// Forgot password: always answers the same way, so it can't be used to find out who has an account.
+r.post('/password/forgot', limiter(10), ah(async (req, res) => {
+  const email = v.email(req.body.email);
+  const { rows: [u] } = await query('SELECT id, is_active FROM users WHERE lower(email) = $1', [email]);
+  let code = null;
+  if (u?.is_active) code = await issueCode(email, 'reset');
+  res.json({ sent: true, ...(code ? devCode(code) : {}) });
+}));
+
+r.post('/password/reset', limiter(10), ah(async (req, res) => {
+  const email = v.email(req.body.email);
+  const password = v.password(req.body.password);
+  const user = await tx(async (db) => {
+    await consumeCode(db, email, 'reset', req.body.code);
+    const { rows: [u] } = await db.query(
+      `UPDATE users SET password_hash = $2, email_verified = true WHERE lower(email) = $1 AND is_active RETURNING *`,
+      [email, await hashPassword(password)]);
+    if (!u) throw badRequest('Your code has expired. Request a new one.');
+    await audit(db, u.id, 'user.password_reset', 'user', u.id);
+    return u;
+  });
+  issueSession(res, user);
+  res.json({ user: publicUser(user) });
+}));
 
 // ---------------------------------------------------------------- register
 r.post('/register', limiter(20), ah(async (req, res) => {
@@ -85,12 +120,12 @@ r.post('/register', limiter(20), ah(async (req, res) => {
   }
 
   const user = await tx(async (db) => {
-    await consumeOtp(db, phone, b.otpCode);
+    await consumeCode(db, email, 'register', b.otpCode);
     const dupe = await db.query('SELECT 1 FROM users WHERE lower(email) = $1 OR phone = $2', [email, phone]);
     if (dupe.rowCount) throw conflict('An account with this email or phone already exists.', 'account_exists');
 
     const { rows: [u] } = await db.query(
-      `INSERT INTO users (role, name, email, phone, password_hash, phone_verified)
+      `INSERT INTO users (role, name, email, phone, password_hash, email_verified)
        VALUES ($1,$2,$3,$4,$5,true) RETURNING *`, [role, name, email, phone, await hashPassword(password)]);
 
     if (lawyer) {
@@ -163,11 +198,10 @@ r.get('/me', ah(async (req, res) => {
 r.post('/phone', requireAuth, limiter(20), ah(async (req, res) => {
   const phone = v.phone(req.body.phone);
   const user = await tx(async (db) => {
-    await consumeOtp(db, phone, req.body.otpCode);
     const taken = await db.query('SELECT 1 FROM users WHERE phone = $1 AND id <> $2', [phone, req.user.id]);
     if (taken.rowCount) throw conflict('This mobile number is already used by another account.', 'phone_taken');
     const { rows: [u] } = await db.query(
-      `UPDATE users SET phone = $2, phone_verified = true WHERE id = $1 RETURNING *`, [req.user.id, phone]);
+      `UPDATE users SET phone = $2 WHERE id = $1 RETURNING *`, [req.user.id, phone]);
     await audit(db, req.user.id, 'user.phone_added', 'user', req.user.id);
     return u;
   });
@@ -219,6 +253,11 @@ r.get('/google/callback', ah(async (req, res) => {
           [id.name.length >= 2 ? id.name : id.email, id.email, id.sub, id.picture]));
         await audit(db, u.id, 'user.registered', 'user', u.id, { role: 'client', via: 'google' });
       }
+    }
+    // Staff are named in ADMIN_EMAILS and sign in with their (Google-verified) email.
+    if (u.role === 'client' && config.adminEmails.includes(id.email)) {
+      ({ rows: [u] } = await db.query(`UPDATE users SET role = 'admin' WHERE id = $1 RETURNING *`, [u.id]));
+      await audit(db, u.id, 'user.promoted_admin', 'user', u.id, { via: 'ADMIN_EMAILS' });
     }
     return u;
   });

@@ -30,14 +30,15 @@ export async function login(email, password = DEMO_PASSWORD) {
 }
 
 let phoneSeq = 0;
-/** Register a brand-new client through the real OTP flow. */
+/** Register a brand-new client through the real email-code flow. */
 export async function newClient(name = 'Test Client', { kyc = true } = {}) {
   phoneSeq += 1;
   const phone = `97${String(Date.now()).slice(-6)}${String(phoneSeq).padStart(2, '0')}`;
   const agent = request.agent(app);
-  const otp = await agent.post('/api/auth/otp/request').send({ phone });
+  const email = `c${phone}@example.com`;
+  const otp = await agent.post('/api/auth/otp/request').send({ email });
   const res = await agent.post('/api/auth/register').send({
-    role: 'client', name, email: `c${phone}@example.com`, phone, password: 'Passw0rd!', otpCode: otp.body.devCode,
+    role: 'client', name, email, phone, password: 'Passw0rd!', otpCode: otp.body.devCode,
   });
   if (res.status !== 201) throw new Error(`register failed: ${JSON.stringify(res.body)}`);
   if (kyc) await agent.post('/api/auth/kyc/start').send({});

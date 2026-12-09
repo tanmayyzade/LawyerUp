@@ -84,7 +84,7 @@ function requireLogin(role) {
 }
 
 // ------------------------------------------------------------------ chrome: bar, footer, demo chip
-const LOGO = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9"/><path d="M9.9 7.5v12.7a2.6 2.6 0 0 0 2.6 2.6h3.4l6.2-8.4"/></svg>';
+const LOGO = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15"/><circle cx="32" cy="14.5" r="5.5" fill="#fff"/><path d="M12 25h40" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M25 52 32 24l7 28Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><rect x="29.9" y="25.5" width="1.9" height="7" rx=".9" fill="currentColor"/><rect x="32.2" y="25.5" width="1.9" height="7" rx=".9" fill="currentColor"/><path d="M14 25l-6 12M14 25l6 12M50 25l-6 12M50 25l6 12" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M7 37h14a7 7 0 0 1-14 0ZM43 37h14a7 7 0 0 1-14 0Z" fill="#fff"/></svg>';
 const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
   shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m8.8 12.2 2.2 2.2 4.4-4.6"/></svg>',
@@ -143,12 +143,12 @@ function renderFooter() {
       </div>
       <div><h4>Clients</h4><ul>
         <li><a href="#/find">Find a lawyer</a></li><li><a href="#/how-it-works">How it works</a></li>
-        <li><a href="#/how-it-works?s=fees">Fees and refunds</a></li><li><a href="#/help">Help</a></li></ul></div>
+        <li><a href="#/pricing">Pricing</a></li><li><a href="#/refunds">Cancellation and refunds</a></li><li><a href="#/help">Help</a></li></ul></div>
       <div><h4>Lawyers</h4><ul>
         <li><a href="#/for-lawyers">Join LawyerUp</a></li><li><a href="#/lawyer/signup">Create a profile</a></li>
         <li><a href="#/lawyer/login">Lawyer sign in</a></li></ul></div>
       <div><h4>Company</h4><ul>
-        <li><a href="#/about">About</a></li><li><a href="#/privacy">Privacy</a></li><li><a href="#/terms">Terms</a></li><li><a href="#/admin/login">Staff sign in</a></li></ul></div>
+        <li><a href="#/about">About</a></li><li><a href="#/contact">Contact us</a></li><li><a href="#/privacy">Privacy</a></li><li><a href="#/terms">Terms</a></li><li><a href="#/admin/login">Staff sign in</a></li></ul></div>
     </div>
     <div class="fine"><span>© ${new Date().getFullYear()} LawyerUp</span>
       <span>LawyerUp connects you with independent advocates. Nothing on this site is legal advice.</span></div>`;
@@ -232,7 +232,9 @@ async function viewSearch({ params }) {
 
   $('#summary').innerHTML = h`<b>${data.count}</b> lawyer${data.count === 1 ? '' : 's'} within ${data.radiusKm} km of ${data.centre.label}`;
   $('#list').innerHTML = data.count ? data.lawyers.map(lawyerCard).join('')
-    : h`<div class="empty">No verified lawyers match in this radius.<br/><button class="btn ghost sm" id="widen" style="margin-top:12px">Search within 50 km</button></div>`;
+    : state.meta.counts.lawyers === 0
+      ? h`<div class="empty">We're verifying the first advocates in ${city.name} right now, so there's no one to book just yet.<br/>Check back soon. If you're an advocate, <a href="#/lawyer/signup">create your profile</a>.</div>`
+      : h`<div class="empty">No verified lawyers match in this radius.<br/><button class="btn ghost sm" id="widen" style="margin-top:12px">Search within 50 km</button></div>`;
   $('#widen')?.addEventListener('click', () => { form.radiusKm.value = '50'; submit(); });
   $$('#list [data-compare]').forEach((cb) => cb.addEventListener('change', () => toggleCompare(data.lawyers.find((l) => l.id === cb.dataset.compare), cb)));
   renderMap(data);
@@ -809,24 +811,16 @@ async function viewCompleteProfile({ params }) {
       <p class="muted">Hi ${firstName(state.me.name)}. Add your mobile number so your lawyer can reach you about consultations. It's only shared with lawyers you book.</p>
       <form id="phone-form" style="margin-top:18px">
         <div class="field"><label for="ph">Mobile number</label><input id="ph" name="phone" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit mobile" required /></div>
-        <div id="otp-row" class="field hidden"><label for="otp">Verification code</label><input id="otp" name="otpCode" inputmode="numeric" maxlength="6" placeholder="6-digit code" /><div class="hint" id="otp-hint"></div></div>
-        <button class="btn block" id="ph-btn">Send code</button>
+        <button class="btn block" id="ph-btn">Save and continue</button>
       </form>
       <p class="small" style="margin-top:14px"><a href="${next}">Skip for now</a> <span class="muted">You'll need it before booking.</span></p>
     </div></div>`;
-  let sent = false;
   const f = $('#phone-form');
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const btn = $('#ph-btn'); btn.disabled = true;
     try {
-      if (!sent) {
-        const r = await api('/auth/otp/request', { method: 'POST', body: { phone: f.phone.value } });
-        sent = true; $('#otp-row').classList.remove('hidden'); btn.textContent = 'Verify and continue';
-        if (r.devCode) { f.otpCode.value = r.devCode; $('#otp-hint').textContent = `Demo mode: no SMS is sent. Your code is ${r.devCode}.`; }
-        f.otpCode.focus(); return;
-      }
-      const { user } = await api('/auth/phone', { method: 'POST', body: { phone: f.phone.value, otpCode: f.otpCode.value } });
-      state.me = { ...state.me, ...user }; toast('Mobile number added.'); go(next);
+      const { user } = await api('/auth/phone', { method: 'POST', body: { phone: f.phone.value } });
+      state.me = { ...state.me, ...user }; toast('Mobile number saved.'); go(next);
     } catch (err) { fail(err); } finally { btn.disabled = false; }
   });
 }
@@ -874,12 +868,13 @@ function signInView(portal) {
     if (params.get('error')) setTimeout(() => toast(GOOGLE_ERRORS[params.get('error')] || 'Sign-in failed. Please try again.', true), 50);
     const p = PORTAL[portal];
     app.innerHTML = authShell(portal, h`
-      ${raw(portal === 'client' ? googleButton(params.get('next')) : '')}
-      <form id="login" class="stack" style="margin-top:${portal === 'client' ? 16 : 4}px">
+      ${raw(portal !== 'lawyer' ? googleButton(params.get('next'), portal === 'admin' ? 'Staff: continue with Google' : 'Continue with Google') : '')}
+      <form id="login" class="stack" style="margin-top:${portal !== 'lawyer' ? 16 : 4}px">
         <div><label for="email">${portal === 'lawyer' ? 'Work email' : 'Email'}</label><input id="email" name="email" type="email" autocomplete="email" required /></div>
         <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required /></div>
         <button class="btn block">Sign in</button>
       </form>
+      <p class="small" style="margin-top:12px"><a href="#/forgot-password?portal=${portal}">Forgot password?</a></p>
       ${raw(p.footer)}
       ${raw(isDemo() ? h`<div class="divider"></div><div class="demo-logins muted">Try it with a demo account:
         ${p.demo.map(([email, label]) => raw(h`<button class="btn ghost sm" data-demo="${email}">${label}</button>`))}</div>` : '')}`);
@@ -902,6 +897,39 @@ function signInView(portal) {
   };
 }
 const viewLogin = signInView('client');
+
+function viewForgotPassword({ params }) {
+  const portal = PORTAL[params.get('portal')] ? params.get('portal') : 'client';
+  app.innerHTML = h`<div class="auth auth-${portal}"><div class="card glass">
+    <h1>Reset your password</h1>
+    <p class="muted" style="margin:-4px 0 18px">We'll email you a 6-digit code. Enter it with a new password.</p>
+    <form id="fp" class="stack">
+      <div><label for="fp-email">Email</label><input id="fp-email" name="email" type="email" autocomplete="email" required /></div>
+      <div id="fp-step2" class="stack hidden">
+        <div><label for="fp-code">Code from your email</label><input id="fp-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" /></div>
+        <div><label for="fp-pass">New password</label><input id="fp-pass" name="password" type="password" autocomplete="new-password" minlength="8" /><div class="hint">At least 8 characters, with a letter and a number.</div></div>
+      </div>
+      <button class="btn block" id="fp-btn">Email me a code</button>
+    </form>
+    <p class="small" style="margin-top:14px"><a href="${LOGIN_FOR[portal]}">Back to sign in</a></p>
+  </div></div>`;
+  const f = $('#fp'); let sent = false;
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); const btn = $('#fp-btn'); btn.disabled = true;
+    try {
+      if (!sent) {
+        const r = await api('/auth/password/forgot', { method: 'POST', body: { email: f.email.value } });
+        sent = true; f.email.readOnly = true; $('#fp-step2').classList.remove('hidden'); btn.textContent = 'Set new password';
+        f.code.required = true; f.password.required = true;
+        toast('If an account uses that email, a code is on its way.');
+        if (r.devCode) f.code.value = r.devCode;
+        f.code.focus(); return;
+      }
+      const { user } = await api('/auth/password/reset', { method: 'POST', body: { email: f.email.value, code: f.code.value, password: f.password.value } });
+      toast('Password updated.'); afterAuth(user, params);
+    } catch (err) { fail(err); } finally { btn.disabled = false; }
+  });
+}
 const viewLawyerLogin = signInView('lawyer');
 const viewAdminLogin = signInView('admin');
 const homeOf = (u) => (u.role === 'lawyer' ? '#/practice' : u.role === 'admin' ? '#/admin' : '#/find');
@@ -921,7 +949,7 @@ async function viewRegister({ params }) {
       <div class="field"><label>Mobile number</label><input name="phone" inputmode="numeric" required placeholder="10-digit mobile" autocomplete="tel-national" /><div class="hint">Your lawyer uses this to reach you about the consultation.</div></div>
       <div class="field"><label>Password</label><input name="password" type="password" required minlength="8" autocomplete="new-password" /><div class="hint">At least 8 characters, with a letter and a number.</div></div>
       ${raw(otpBlock())}
-      <button class="btn block" id="reg-btn">Send verification code</button>
+      <button class="btn block" id="reg-btn">Email me a code</button>
       <p class="small muted" style="margin-top:10px">By continuing you agree to the <a href="#/terms">Terms</a> and <a href="#/privacy">Privacy Policy</a>.</p>
     </form>
     <p class="small">Already have an account? <a href="#/login">Sign in</a></p>
@@ -958,7 +986,7 @@ async function viewLawyerSignup({ params }) {
       <div class="field"><label>Practice areas (up to 6)</label><div class="chips">${state.meta.specializations.map((s) => raw(h`<label class="check chip"><input type="checkbox" name="spec" value="${s.slug}" /> ${s.name}</label>`))}</div></div>
       <div class="divider"></div>
       ${raw(otpBlock())}
-      <button class="btn block" id="reg-btn">Send verification code</button>
+      <button class="btn block" id="reg-btn">Email me a code</button>
       <p class="small muted" style="margin-top:10px">By continuing you agree to the <a href="#/terms">Terms</a> and <a href="#/privacy">Privacy Policy</a>.</p>
     </form>
     <p class="small">Already on LawyerUp? <a href="#/lawyer/login">Sign in to your practice</a></p>
@@ -967,7 +995,7 @@ async function viewLawyerSignup({ params }) {
   wireSignup('lawyer', params);
 }
 
-const otpBlock = () => '<div id="otp-step" class="hidden"><div class="field"><label>Verification code sent to your mobile</label><input name="otpCode" inputmode="numeric" maxlength="6" placeholder="6-digit code" /><div class="hint" id="otp-hint"></div></div></div>';
+const otpBlock = () => '<div id="otp-step" class="hidden"><div class="field"><label for="otpCode">Code from your email</label><input id="otpCode" name="otpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" /><div class="hint" id="otp-hint"></div></div></div>';
 
 function wireSignup(role, params) {
   let otpSent = false;
@@ -978,9 +1006,13 @@ function wireSignup(role, params) {
     try {
       if (role === 'lawyer' && !otpSent && $$('input[name=spec]:checked').length === 0) throw new Error('Choose at least one practice area.');
       if (!otpSent) {
-        const r = await api('/auth/otp/request', { method: 'POST', body: { phone: f.phone.value } });
+        if (!f.reportValidity()) return;
+        const r = await api('/auth/otp/request', { method: 'POST', body: { email: f.email.value } });
         otpSent = true; $('#otp-step').classList.remove('hidden'); btn.textContent = 'Verify and create account';
-        if (r.devCode) { f.otpCode.value = r.devCode; $('#otp-hint').textContent = `Demo mode: no SMS is sent. Your code is ${r.devCode}.`; }
+        f.email.readOnly = true;
+        $('#otp-hint').innerHTML = h`We sent a 6-digit code to <b>${f.email.value}</b>. Check spam if you don't see it. <button type="button" class="link" id="resend">Send again</button>`;
+        $('#resend').onclick = async () => { try { const x = await api('/auth/otp/request', { method: 'POST', body: { email: f.email.value } }); if (x.devCode) f.otpCode.value = x.devCode; toast('New code sent.'); } catch (err) { fail(err); } };
+        if (r.devCode) f.otpCode.value = r.devCode;   // development only: no email service connected
         f.otpCode.focus(); return;
       }
       const body = { role, name: f.name.value, email: f.email.value, phone: f.phone.value, password: f.password.value, otpCode: f.otpCode.value };
@@ -1653,13 +1685,14 @@ async function viewHome() {
           <div class="small muted">${hero.session_minutes}-minute ${MODE.video.toLowerCase()}</div>
           <div class="fee-figure">${rupees(hero.price.total_paise)}</div>
           <div class="caption">${rupees(hero.price.fee_paise)} consultation fee plus ${rupees(hero.price.platform_fee_paise)} service fee. Nothing added at checkout.</div>
-        </a></div>` : '')}
+        </a></div>` : h`<div class="fee-stack"><div class="fee-card glass">${raw(receipt(null))}
+          <p class="small muted" style="margin:12px 0 0">We're verifying the first advocates in Mumbai. <a href="#/lawyer/signup">Advocate? Join now</a></p></div></div>`)}
     </div></section>
 
     <section class="section"><div class="wrap">
       <div class="section-head"><h2>What do you need help with?</h2>
         <p>Choose an area of law to see the advocates who practise it, nearest first.</p></div>
-      <nav class="areas" aria-label="Areas of law">${specs.map((s) => raw(h`<a href="#/find?specialization=${s.slug}">${s.name}<span>${s.lawyer_count} ${s.lawyer_count === 1 ? 'lawyer' : 'lawyers'}</span></a>`))}</nav>
+      <nav class="areas" aria-label="Areas of law">${(specs.length ? specs : m.specializations.map((x) => ({ ...x, lawyer_count: 0 }))).map((s) => raw(h`<a href="#/find?specialization=${s.slug}">${s.name}<span>${s.lawyer_count ? `${s.lawyer_count} ${s.lawyer_count === 1 ? 'lawyer' : 'lawyers'}` : 'Coming soon'}</span></a>`))}</nav>
     </div></section>
 
     <section class="section" style="padding-top:0"><div class="wrap">
@@ -1804,12 +1837,32 @@ const viewTerms = () => prosePage('Terms', 'The basics of using LawyerUp.', `
   <h2>Advocates</h2><p>Advocates must hold a valid enrolment with a State Bar Council and keep their profile accurate. Profiles are verified before they appear in search.</p>
   <h2>Acceptable use</h2><p>Don't misuse the service, impersonate others, or share content that is unlawful or harmful.</p>`, true);
 
+const viewRefunds = () => prosePage('Cancellation and refunds', 'What happens to your money if plans change.', `
+  <h2>When you cancel</h2><p>Cancel at least ${state.meta.freeCancelHours} hours before the consultation starts and you get a full refund, including the service fee. Cancel later than that and you get 50% back. Once a consultation has started it can't be cancelled.</p>
+  <h2>When the advocate cancels</h2><p>If the advocate cancels, or doesn't join, you get a full refund. Write to us within 7 days of a missed consultation and we'll sort it out.</p>
+  <h2>Rescheduling</h2><p>You can move a confirmed consultation to another open time with the same advocate up to ${state.meta.freeCancelHours} hours before it starts, at no cost, up to twice.</p>
+  <h2>How refunds are paid</h2><p>Refunds go back to the card, UPI account or bank account you paid with. They are started straight away and usually reach you in 5 to 7 working days, depending on your bank.</p>
+  <h2>Double payments</h2><p>If you're charged twice for the same booking, the extra payment is refunded in full automatically.</p>
+  <h2>Questions</h2><p>Email <a href="mailto:hello@getlawyerup.in">hello@getlawyerup.in</a> with your booking details.</p>`, true);
+
+const viewPricing = () => prosePage('Pricing', 'What a consultation costs, and who sets the price.', `
+  <h2>The advocate's fee</h2><p>Each advocate sets their own fee for a fixed-length session (for example, ₹1,500 for 30 minutes). You see it on their profile before you book.</p>
+  <h2>LawyerUp service fee</h2><p>We add a ${state.meta.platformFeePercent}% service fee for booking, payments, reminders and support. The total is shown before you pay, and nothing is added at checkout.</p>
+  <h2>Creating an account</h2><p>Free for clients and for advocates.</p>
+  <h2>Payments</h2><p>Payments are processed securely by Razorpay in Indian rupees. You can pay by UPI, card or net banking. LawyerUp never sees or stores your card details.</p>`, true);
+
+const viewContact = () => prosePage('Contact us', 'We usually reply within one working day.', `
+  <h2>Email</h2><p><a href="mailto:hello@getlawyerup.in">hello@getlawyerup.in</a> for bookings, payments, refunds and anything else.</p>
+  <h2>Advocates</h2><p>Questions about your profile or verification: the same address, with "Advocate" in the subject.</p>
+  <h2>Where we are</h2><p>LawyerUp, Mumbai, Maharashtra, India.</p>
+  <h2>Legal help</h2><p>LawyerUp is a booking service, not a law firm, and our team can't give legal advice. For that, book a consultation with an advocate.</p>`, true);
+
 // ------------------------------------------------------------------ router
-const MARKETING = new Set(['/', '/how-it-works', '/for-lawyers', '/about', '/help', '/privacy', '/terms']);
+const MARKETING = new Set(['/', '/how-it-works', '/for-lawyers', '/about', '/help', '/privacy', '/terms', '/refunds', '/pricing', '/contact']);
 const routes = [
   [/^\/$/, viewHome], [/^\/find$/, viewSearch], [/^\/how-it-works$/, viewHow], [/^\/for-lawyers$/, viewForLawyers],
-  [/^\/about$/, viewAbout], [/^\/help$/, viewHelp], [/^\/privacy$/, viewPrivacy], [/^\/terms$/, viewTerms], [/^\/compare$/, viewCompare], [/^\/lawyers\/[\w-]+$/, viewLawyer], [/^\/checkout\/[\w-]+$/, viewCheckout],
-  [/^\/bookings$/, viewBookings], [/^\/bookings\/[\w-]+$/, viewBooking], [/^\/login$/, viewLogin], [/^\/lawyer\/login$/, viewLawyerLogin], [/^\/lawyer\/signup$/, viewLawyerSignup], [/^\/admin\/login$/, viewAdminLogin], [/^\/complete-profile$/, viewCompleteProfile], [/^\/register$/, viewRegister],
+  [/^\/about$/, viewAbout], [/^\/help$/, viewHelp], [/^\/privacy$/, viewPrivacy], [/^\/terms$/, viewTerms], [/^\/refunds$/, viewRefunds], [/^\/pricing$/, viewPricing], [/^\/contact$/, viewContact], [/^\/compare$/, viewCompare], [/^\/lawyers\/[\w-]+$/, viewLawyer], [/^\/checkout\/[\w-]+$/, viewCheckout],
+  [/^\/bookings$/, viewBookings], [/^\/bookings\/[\w-]+$/, viewBooking], [/^\/login$/, viewLogin], [/^\/lawyer\/login$/, viewLawyerLogin], [/^\/lawyer\/signup$/, viewLawyerSignup], [/^\/admin\/login$/, viewAdminLogin], [/^\/forgot-password$/, viewForgotPassword], [/^\/complete-profile$/, viewCompleteProfile], [/^\/register$/, viewRegister],
   [/^\/workspace$/, () => go('#/practice')], [/^\/admin$/, viewAdmin],
   [/^\/practice$/, viewPractice], [/^\/practice\/schedule$/, viewSchedule], [/^\/practice\/appointments$/, viewAppointments],
   [/^\/practice\/clients$/, viewClients], [/^\/practice\/clients\/[\w-]+$/, viewClient], [/^\/practice\/messages$/, viewInbox],
@@ -1844,7 +1897,7 @@ async function render() {
     app.innerHTML = '<div class="empty">Can\'t reach the LawyerUp server. Is it running? (<span class="mono">npm run dev</span>)</div>';
     return;
   }
-  renderFooter(); renderDemoChip();
+  renderFooter(); if (isDemo()) renderDemoChip();
   window.addEventListener('hashchange', render);
   document.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) { e.preventDefault(); history.length > 1 ? history.back() : go('#/find'); } });
   render();

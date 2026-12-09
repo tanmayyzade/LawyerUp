@@ -1,3 +1,4 @@
+import { notifyBookingCancelled } from './notify.js';
 import { config } from '../config.js';
 import { tx, query } from '../db/pool.js';
 import { conflict, badRequest, notFound, forbidden } from '../lib/errors.js';
@@ -164,9 +165,10 @@ export async function cancelBooking(user, bookingId, reason) {
     await db.query(`UPDATE payments SET status = 'failed', failure_reason = 'booking_cancelled', updated_at = now()
                      WHERE booking_id = $1 AND status = 'created'`, [b.id]);
     await audit(db, user.id, 'booking.cancelled', 'booking', b.id, { role, reason, refund });
-    return { refund };
+    return { refund, role, wasConfirmed: b.status === 'confirmed' };
   });
-  return { booking: await getBookingFor(user, bookingId), ...result };
+  if (result.wasConfirmed) notifyBookingCancelled(bookingId, result.role, result.refund?.amount_paise || 0);
+  return { booking: await getBookingFor(user, bookingId), refund: result.refund };
 }
 
 export async function completeBooking(user, bookingId) {

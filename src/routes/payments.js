@@ -7,6 +7,7 @@ import { requireRole } from '../lib/auth.js';
 import * as v from '../lib/validate.js';
 import { paymentProvider, mockProvider } from '../providers/payments.js';
 import { applyCapturedPayment, applyFailedPayment, getBookingFor } from '../services/bookings.js';
+import { notifyBookingConfirmed } from '../services/notify.js';
 
 const r = Router();
 
@@ -40,6 +41,7 @@ r.post('/verify', requireRole('client'), ah(async (req, res) => {
     }
     return { bookingId: payment.booking_id, ...(await applyCapturedPayment(db, payment, paymentId, req.user.id)) };
   });
+  if (result.outcome === 'confirmed') notifyBookingConfirmed(result.bookingId);
   res.json({ outcome: result.outcome, message: outcomeMessage[result.outcome], booking: await getBookingFor(req.user, result.bookingId) });
 }));
 
@@ -82,21 +84,25 @@ export const razorpayWebhook = ah(async (req, res) => {
   const eventId = req.get('x-razorpay-event-id') || crypto.createHash('sha256').update(raw).digest('hex');
   const entity = event?.payload?.payment?.entity;
 
-  await tx(async (db) => {
+  const confirmed = await tx(async (db) => {
     const fresh = await db.query(
       `INSERT INTO payment_events (provider, event_id, event_type, payload) VALUES ('razorpay', $1, $2, $3)
        ON CONFLICT DO NOTHING RETURNING id`, [eventId, event.event || 'unknown', event]);
-    if (!fresh.rowCount || !entity?.order_id) return;   // duplicate delivery or irrelevant event
+    if (!fresh.rowCount || !entity?.order_id) return null;   // duplicate delivery or irrelevant event
 
     const { rows: [payment] } = await db.query(
       `SELECT * FROM payments WHERE provider = 'razorpay' AND provider_order_id = $1 FOR UPDATE`, [entity.order_id]);
-    if (!payment) return;
+    if (!payment) return null;
     if (event.event === 'payment.captured' || event.event === 'order.paid') {
-      await applyCapturedPayment(db, payment, entity.id, null);
-    } else if (event.event === 'payment.failed') {
+      const { outcome } = await applyCapturedPayment(db, payment, entity.id, null);
+      return outcome === 'confirmed' ? payment.booking_id : null;
+    }
+    if (event.event === 'payment.failed') {
       await applyFailedPayment(db, payment, entity.error_description || 'payment_failed', null);
     }
+    return null;
   });
+  if (confirmed) notifyBookingConfirmed(confirmed);
   res.json({ ok: true });
 });
 

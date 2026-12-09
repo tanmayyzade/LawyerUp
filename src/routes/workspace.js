@@ -6,6 +6,7 @@ import { requireRole } from '../lib/auth.js';
 import * as v from '../lib/validate.js';
 import { isDay, toMinutes } from '../lib/time.js';
 import { audit } from '../lib/audit.js';
+import { notifyLawyerDecision } from '../services/notify.js';
 
 // ================================================================= lawyer
 export const lawyer = Router();
@@ -135,6 +136,7 @@ admin.post('/lawyers/:id/verification', ah(async (req, res) => {
     if (!rowCount) throw notFound('Lawyer not found.');
     await audit(db, req.user.id, `lawyer.${decision}`, 'lawyer', req.params.id, { note });
   });
+  notifyLawyerDecision(req.params.id, decision === 'verified', note);
   res.json({ ok: true });
 }));
 
