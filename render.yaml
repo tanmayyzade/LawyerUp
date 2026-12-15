@@ -1,13 +1,5 @@
 # Render Blueprint — deploys LawyerUp as a public demo (free web service; database on Neon).
-# lawyerup-db below is the old Render database, kept only until the move to Neon is confirmed.
 # Dashboard → New → Blueprint → pick this repository.
-databases:
-  - name: lawyerup-db
-    plan: free
-    region: singapore          # must match the web service region (private networking is per region)
-    databaseName: lawyerup
-    user: lawyerup
-
 services:
   - type: web
     name: lawyerup
@@ -44,3 +36,15 @@ services:
         value: sandbox
       - key: VIDEO_PROVIDER
         value: jitsi
+      # Brevo's free API sends verification and booking emails without SMTP ports.
+      # Leave EMAIL_PROVIDER as console until a Brevo sender and API key are configured.
+      - key: EMAIL_PROVIDER
+        value: console
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_REPLY_TO
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
