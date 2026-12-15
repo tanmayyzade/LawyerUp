@@ -113,8 +113,6 @@ body.app-page .atmosphere { opacity: 0.7; }
 }
 .bar.scrolled { --glass-fill: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.66)); }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; margin-right: 8px; border-radius: 10px; }
-.brand-logo { display: block; width: 126px; height: 34px; object-fit: contain; border-radius: 6px; }
-.footer-logo { width: 150px; height: auto; border-radius: 7px; }
 .mark { width: 30px; height: 30px; flex-shrink: 0; }
 .mark { color: var(--brand); }
 .mark > rect:first-child { fill: var(--brand); }

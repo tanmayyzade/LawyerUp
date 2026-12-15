@@ -102,7 +102,7 @@ function showClientAdvocateModal() {
 }
 
 // ------------------------------------------------------------------ chrome: bar, footer, demo chip
-const LOGO = '<img class="brand-logo footer-logo" src="/assets/lawyerup-logo.png" alt="LawyerUp" />';
+const LOGO = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15"/><circle cx="32" cy="14.5" r="5.5" fill="#fff"/><path d="M12 25h40" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M25 52 32 24l7 28Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><rect x="29.9" y="25.5" width="1.9" height="7" rx=".9" fill="currentColor"/><rect x="32.2" y="25.5" width="1.9" height="7" rx=".9" fill="currentColor"/><path d="M14 25l-6 12M14 25l6 12M50 25l-6 12M50 25l6 12" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M7 37h14a7 7 0 0 1-14 0ZM43 37h14a7 7 0 0 1-14 0Z" fill="#fff"/></svg>';
 const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
   shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m8.8 12.2 2.2 2.2 4.4-4.6"/></svg>',
@@ -177,7 +177,7 @@ function renderFooter() {
   $('#footer').innerHTML = h`
     <div class="footer-inner">
       <div class="brand-col">
-        <a href="#/" class="brand">${raw(LOGO)}</a>
+        <a href="#/" class="brand">${raw(LOGO)}<span class="wordmark">LawyerUp</span></a>
         <p>Verified advocates, fees you can see before you book, and consultations by video, phone or in person. Starting in Mumbai.</p>
       </div>
       <div><h4>Clients</h4><ul>
