@@ -74,17 +74,11 @@ pending_payment ──(payment captured)──▶ confirmed ──(lawyer marks 
 4. **Video:** replace the Jitsi rooms with a provider that issues expiring, per-participant tokens (e.g. 100ms, Daily, Twilio).
 5. **Production:** set `NODE_ENV=production` and a strong `JWT_SECRET`, run behind HTTPS (cookies become `Secure`), and move the in-memory rate limiter to Redis.
 
-## Live demo (Render)
+## Deployment (Render)
 
-`render.yaml` is a Render Blueprint for a free Node web service backed by a Neon PostgreSQL database. In the Render dashboard, choose **New → Blueprint** and select this repository. Render builds the app, runs the migrations on start, and loads the Mumbai demo data.
+`render.yaml` is a Render Blueprint for a free Node web service backed by a Neon PostgreSQL database. In the Render dashboard, choose **New → Blueprint** and select this repository. Render builds the app and runs the migrations on start.
 
-The blueprint sets `DEMO_MODE=true`, which keeps these on in production so visitors can try every flow:
-
-- simulated payments
-- the on-screen sign-up code
-- sample data: loaded once into an empty database. After that, the demo lawyer's diary is topped up with new future bookings. Nothing is ever deleted, so real sign-ups and bookings persist.
-
-Turn `DEMO_MODE` off before using real providers or real data.
+Set `DEMO_MODE=true` only for a private preview. With `DEMO_MODE=false`, fictional sample accounts and bookings are removed on startup and Google-admin accounts listed in `ADMIN_EMAILS` can access the staff workspace.
 
 The free Render web service has limits:
 
