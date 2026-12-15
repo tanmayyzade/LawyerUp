@@ -1986,7 +1986,7 @@ function viewHow({ params }) {
           <div><h3>In person</h3><p>The office address is in your booking. Arrive a few minutes early with any papers your lawyer asked for.</p></div>
         </div>
       </section>
-      <section class="section" style="padding-top:0"><div class="section-head"><h2>Common questions</h2><p></p></div>${raw(faqList())}</section>
+      <section class="section" style="padding-top:0"><div class="band glass"><div><h2>Have a question?</h2><p class="muted" style="margin:0">Browse the full client, advocate and payments FAQ in the Help centre.</p></div><a class="btn" href="#/help">Open Help</a></div></section>
       <div class="band glass" style="margin-bottom:40px"><div><h2>Ready when you are</h2><p class="muted" style="margin:0">Search verified advocates near you.</p></div><a class="btn lg" href="#/find">Find a lawyer</a></div>
     </div>`;
   if (params.get('s')) setTimeout(() => document.getElementById(params.get('s'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
@@ -2070,11 +2070,16 @@ const viewPricing = () => prosePage('Pricing', 'What a consultation costs, and w
   <h2>Creating an account</h2><p>Free for clients and for advocates.</p>
   <h2>Payments</h2><p>Payments are processed securely by Razorpay in Indian rupees. You can pay by UPI, card or net banking. LawyerUp never sees or stores your card details.</p>`, true);
 
-const viewContact = () => prosePage('Contact us', 'We usually reply within one working day.', `
-  <h2>Email</h2><p>${state.meta.supportEmail ? `<a href="mailto:${state.meta.supportEmail}">${state.meta.supportEmail}</a>` : "us through the Help page"} for bookings, payments, refunds and anything else.</p>
-  <h2>Advocates</h2><p>Questions about your profile or verification: the same address, with "Advocate" in the subject.</p>
+const viewContact = () => {
+  const support = state.meta.supportEmail
+    ? `<a href="mailto:${state.meta.supportEmail}">${state.meta.supportEmail}</a>`
+    : '<a href="#/help">the Help centre</a>';
+  return prosePage('Contact us', 'We usually reply within one working day.', `
+  <h2>Email</h2><p>For bookings, payments, refunds and anything else, contact ${support}.</p>
+  <h2>Advocates</h2><p>For profile or verification questions, contact ${support} and include <b>Advocate</b> in the subject.</p>
   <h2>Where we are</h2><p>LawyerUp, Mumbai, Maharashtra, India.</p>
   <h2>Legal help</h2><p>LawyerUp is a booking service, not a law firm, and our team can't give legal advice. For that, book a consultation with an advocate.</p>`, true);
+};
 
 // ------------------------------------------------------------------ router
 const MARKETING = new Set(['/', '/how-it-works', '/for-lawyers', '/about', '/help', '/privacy', '/terms', '/refunds', '/pricing', '/contact']);
