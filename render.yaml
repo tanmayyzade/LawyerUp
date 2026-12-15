@@ -1,4 +1,4 @@
-# Render Blueprint — deploys LawyerUp as a public demo (free web service; database on Neon).
+# Render Blueprint — deploys LawyerUp (free web service; database on Neon).
 # Dashboard → New → Blueprint → pick this repository.
 services:
   - type: web
@@ -20,13 +20,16 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: DEMO_MODE
-        value: "true"
+        value: "false"
       - key: PUBLIC_URL
         value: https://lawyerup-sewl.onrender.com
       # Sign in with Google — paste these in the Render dashboard (Environment), never in this file.
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # Google accounts listed here are promoted to staff admin on first sign-in.
+      - key: ADMIN_EMAILS
         sync: false
       - key: PAYMENT_PROVIDER
         value: mock
