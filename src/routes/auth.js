@@ -18,7 +18,9 @@ const limiter = (max) => (config.isTest ? (_q, _s, n) => n() : rateLimit({ windo
 
 const publicUser = (u) => ({
   id: u.id, role: u.role, name: u.name, email: u.email, phone: u.phone,
-  phoneVerified: u.phone_verified, kycStatus: u.kyc_status, avatarUrl: u.avatar_url || null,
+  phoneVerified: u.phone_verified, kycStatus: u.kyc_status, kycProvider: u.kyc_provider || null,
+  kycVerifiedAt: u.kyc_verified_at || null, emailVerified: u.email_verified !== false,
+  avatarUrl: u.avatar_url || null,
   needsPhone: !u.phone,
   signIn: { password: u.has_password ?? Boolean(u.password_hash), google: u.has_google ?? Boolean(u.google_sub) },
 });
@@ -201,9 +203,56 @@ r.post('/phone', requireAuth, limiter(20), ah(async (req, res) => {
     const taken = await db.query('SELECT 1 FROM users WHERE phone = $1 AND id <> $2', [phone, req.user.id]);
     if (taken.rowCount) throw conflict('This mobile number is already used by another account.', 'phone_taken');
     const { rows: [u] } = await db.query(
-      `UPDATE users SET phone = $2 WHERE id = $1 RETURNING *`, [req.user.id, phone]);
+      `UPDATE users SET phone = $2, phone_verified = false WHERE id = $1 RETURNING *`, [req.user.id, phone]);
     await audit(db, req.user.id, 'user.phone_added', 'user', req.user.id);
     return u;
+  });
+  res.json({ user: publicUser(user) });
+}));
+
+// ---------------------------------------------------------------- profile settings
+r.put('/profile', requireAuth, limiter(20), ah(async (req, res) => {
+  const name = v.str(req.body?.name, 'Name', { min: 2, max: 120 });
+  const rawPhone = req.body?.phone;
+  const phone = rawPhone === undefined || rawPhone === null || rawPhone === '' ? null : v.phone(rawPhone);
+  const user = await tx(async (db) => {
+    if (phone) {
+      const taken = await db.query('SELECT 1 FROM users WHERE phone = $1 AND id <> $2', [phone, req.user.id]);
+      if (taken.rowCount) throw conflict('This mobile number is already used by another account.', 'phone_taken');
+    }
+    const { rows: [u] } = await db.query(
+      `UPDATE users SET name = $2, phone = $3,
+              phone_verified = CASE WHEN $3 IS DISTINCT FROM phone THEN false ELSE phone_verified END
+        WHERE id = $1 RETURNING *`, [req.user.id, name, phone]);
+    await audit(db, req.user.id, 'user.profile_updated', 'user', req.user.id, { phoneChanged: phone !== req.user.phone });
+    return u;
+  });
+  res.json({ user: publicUser(user) });
+}));
+
+// Email changes prove control of the new address before changing the account.
+r.post('/profile/email/request', requireAuth, limiter(10), ah(async (req, res) => {
+  const email = v.email(req.body?.email);
+  if (email === req.user.email) throw badRequest('That is already your account email.');
+  const taken = await query('SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2', [email, req.user.id]);
+  if (taken.rowCount) throw conflict('An account with this email already exists.', 'account_exists');
+  const code = await issueCode(email, 'email_change');
+  res.json({ sent: true, ...devCode(code) });
+}));
+
+r.post('/profile/email/confirm', requireAuth, limiter(10), ah(async (req, res) => {
+  const email = v.email(req.body?.email);
+  const user = await tx(async (db) => {
+    await consumeCode(db, email, 'email_change', req.body?.code);
+    try {
+      const { rows: [u] } = await db.query(
+        `UPDATE users SET email = $2, email_verified = true WHERE id = $1 RETURNING *`, [req.user.id, email]);
+      await audit(db, req.user.id, 'user.email_changed', 'user', req.user.id);
+      return u;
+    } catch (err) {
+      if (err.code === '23505') throw conflict('An account with this email already exists.', 'account_exists');
+      throw err;
+    }
   });
   res.json({ user: publicUser(user) });
 }));

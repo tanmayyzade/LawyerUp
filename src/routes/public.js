@@ -46,6 +46,8 @@ r.get('/meta', ah(async (_req, res) => {
     googleSignIn: Boolean(config.google.clientId && config.google.clientSecret),
     googleMaps: Boolean(config.googleMapsApiKey),
     googleMapsApiKey: config.googleMapsApiKey || null,
+    emailProvider: config.email.provider,
+    kycProvider: config.kyc.provider,
     demoMode: config.demoMode || !config.isProd,
     supportEmail: config.supportEmail || null,
     freeCancelHours: config.freeCancelHours,

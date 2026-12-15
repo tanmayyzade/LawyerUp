@@ -23,10 +23,14 @@ const p = (t) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.55">${t
 const btn = (href, label) => `<p style="margin:20px 0 4px"><a href="${href}" style="display:inline-block;background:#0B7A53;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:999px">${esc(label)}</a></p>`;
 
 export function codeEmail(code, purpose) {
-  const title = purpose === 'reset' ? 'Reset your LawyerUp password' : 'Your LawyerUp verification code';
-  const lead = purpose === 'reset' ? 'Use this code to set a new password:' : 'Use this code to finish creating your account:';
+  const title = purpose === 'reset' ? 'Reset your LawyerUp password' : purpose === 'email_change' ? 'Confirm your new LawyerUp email' : 'Your LawyerUp verification code';
+  const lead = purpose === 'reset'
+    ? 'Use this code to set a new password:'
+    : purpose === 'email_change'
+      ? 'Use this code to confirm your new LawyerUp email address:'
+      : 'Use this code to finish creating your account:';
   return {
-    subject: `${code} is your LawyerUp ${purpose === 'reset' ? 'password reset' : 'verification'} code`,
+    subject: `${code} is your LawyerUp ${purpose === 'reset' ? 'password reset' : purpose === 'email_change' ? 'email change' : 'verification'} code`,
     text: `${lead}\n\n${code}\n\nIt expires in ${config.otp.ttlMinutes} minutes. If you didn't ask for it, ignore this email.`,
     html: layout(title, p(esc(lead))
       + `<p style="margin:8px 0 18px;font-size:32px;font-weight:700;letter-spacing:0.2em">${esc(code)}</p>`

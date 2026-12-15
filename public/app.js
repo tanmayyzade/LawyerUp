@@ -116,21 +116,42 @@ function renderNav() {
   if (me?.role === 'admin') links.push(link('#/admin', 'Admin'));
   $('#nav').innerHTML = links.join('');
   $('#account').innerHTML = me
-    ? h`<a class="who" href="${me.role === 'lawyer' ? '#/practice/profile' : me.role === 'admin' ? '#/admin' : '#/bookings'}" title="${me.name}">${raw(me.avatarUrl ? h`<img class="avatar" src="${me.avatarUrl}" alt="" referrerpolicy="no-referrer" />` : h`<span class="avatar">${initials(me.name)}</span>`)}<span>${me.name.replace(/^Adv\.\s*/, '').split(' ')[0]}</span></a>
-        <button class="btn ghost sm hide-sm" id="logout">Sign out</button>`
+    ? h`<div class="profile-menu">
+        <button class="who profile-toggle" id="profile-toggle" type="button" aria-haspopup="menu" aria-expanded="false" title="Open profile menu">
+          ${raw(me.avatarUrl ? h`<img class="avatar" src="${me.avatarUrl}" alt="" referrerpolicy="no-referrer" />` : h`<span class="avatar">${initials(me.name)}</span>`)}
+          <span>${me.name.replace(/^Adv\.\s*/, '').split(' ')[0]}</span><span class="profile-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div class="profile-popover hidden" id="profile-menu" role="menu">
+          <div class="profile-menu-head"><b>${me.name}</b><span>${me.email}</span></div>
+          <a href="#/profile" role="menuitem">Profile &amp; settings</a>
+          ${raw(me.role === 'lawyer' ? '<a href="#/practice" role="menuitem">Your practice</a>' : me.role === 'admin' ? '<a href="#/admin" role="menuitem">Admin workspace</a>' : '<a href="#/bookings" role="menuitem">My consultations</a>')}
+          <a href="#/help" role="menuitem">Help centre</a>
+          <a href="#/privacy" role="menuitem">Privacy</a>
+          <div class="profile-menu-sep"></div>
+          <button class="profile-menu-action" id="logout" type="button" role="menuitem">Sign out</button>
+        </div>
+      </div>`
     : (LAWYER_SIDE.has(path)
       ? h`<a class="btn ghost sm hide-sm" href="#/lawyer/login">Lawyer sign in</a><a class="btn sm" href="#/lawyer/signup">Join as a lawyer</a>`
       : h`<a class="btn ghost sm hide-sm" href="#/login">Sign in</a><a class="btn sm" href="#/register">Get started</a>`);
   $('#logout')?.addEventListener('click', async () => {
     await api('/auth/logout', { method: 'POST' }); state.me = null; toast('Signed out.'); go('#/');
   });
-  if (me) $('#nav').insertAdjacentHTML('beforeend', '<a href="#" class="mobile-only" id="logout-m">Sign out</a>');
-  else $('#nav').insertAdjacentHTML('beforeend', LAWYER_SIDE.has(path) ? '<a href="#/lawyer/login" class="mobile-only">Lawyer sign in</a>' : '<a href="#/login" class="mobile-only">Sign in</a>');
-  $('#logout-m')?.addEventListener('click', (e) => { e.preventDefault(); $('#logout').click(); });
+  if (!me) $('#nav').insertAdjacentHTML('beforeend', LAWYER_SIDE.has(path) ? '<a href="#/lawyer/login" class="mobile-only">Lawyer sign in</a>' : '<a href="#/login" class="mobile-only">Sign in</a>');
 }
 $('.menu-toggle').addEventListener('click', () => {
   const open = $('#nav').classList.toggle('open');
   $('.menu-toggle').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (e) => {
+  const toggle = e.target.closest('#profile-toggle');
+  const menu = $('#profile-menu');
+  if (toggle && menu) {
+    const open = menu.classList.toggle('hidden') === false;
+    toggle.setAttribute('aria-expanded', String(open));
+  } else if (menu && !e.target.closest('.profile-menu')) {
+    menu.classList.add('hidden'); $('#profile-toggle')?.setAttribute('aria-expanded', 'false');
+  }
 });
 addEventListener('scroll', () => $('#bar').classList.toggle('scrolled', scrollY > 8), { passive: true });
 
@@ -846,6 +867,79 @@ async function viewCompleteProfile({ params }) {
       const { user } = await api('/auth/phone', { method: 'POST', body: { phone: f.phone.value } });
       state.me = { ...state.me, ...user }; toast('Mobile number saved.'); go(next);
     } catch (err) { fail(err); } finally { btn.disabled = false; }
+  });
+}
+
+async function viewProfile() {
+  if (!requireLogin()) return;
+  const me = state.me;
+  const kycStatus = me.kycStatus || 'not_started';
+  const kycLabel = { not_started: 'Not started', pending: 'In review', verified: 'Verified', rejected: 'Needs attention' }[kycStatus] || kycStatus;
+  const kycClass = kycStatus === 'verified' ? 'solid' : kycStatus === 'rejected' ? 'warn' : 'dim';
+  const emailUnavailable = state.meta.emailProvider === 'console' && state.meta.demoMode === false;
+  app.innerHTML = h`
+    <div class="wrap profile-settings-page">
+      <section class="page-hero compact"><p class="eyebrow">Account</p><h1>Profile &amp; settings</h1><p class="lede">Keep your contact details and identity status up to date.</p></section>
+      <div class="profile-settings-grid">
+        <section class="card settings-card">
+          <div class="settings-card-head"><div><h2>Personal details</h2><p class="muted">These details are used for consultations and account notices.</p></div><span class="avatar lg">${initials(me.name)}</span></div>
+          <form id="account-form">
+            <div class="field"><label for="profile-name">Full name</label><input id="profile-name" name="name" value="${me.name}" minlength="2" maxlength="120" required autocomplete="name" /></div>
+            <div class="field"><label for="profile-phone">Mobile number</label><input id="profile-phone" name="phone" value="${me.phone || ''}" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit mobile" /><div class="hint">Used only for consultation contact. Phone verification will be added with SMS/WhatsApp delivery.</div></div>
+            <button class="btn" id="account-save">Save changes</button>
+          </form>
+        </section>
+
+        <section class="card settings-card">
+          <div class="settings-card-head"><div><h2>Identity verification</h2><p class="muted">Required before booking a consultation.</p></div><span class="pill ${kycClass}">${kycLabel}</span></div>
+          ${raw(kycStatus === 'verified'
+            ? h`<div class="notice success"><b>Identity verified</b><br/><span class="small">Provider: ${me.kycProvider || 'verified partner'}${me.kycVerifiedAt ? ` · ${fmt(me.kycVerifiedAt, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span></div>`
+            : h`<div class="notice"><b>Use a secure identity partner</b><br/><span class="small">LawyerUp never asks for or stores your Aadhaar number or document. The current ${state.meta.kycProvider === 'sandbox' ? 'sandbox check is for testing only.' : 'identity provider will return a verification result.'}</span></div>`)}
+          ${raw(kycStatus === 'verified' ? '' : '<button class="btn" id="kyc-start" type="button" style="margin-top:14px">Start identity check</button>')}
+        </section>
+
+        <section class="card settings-card">
+          <h2>Email address</h2>
+          <p class="muted">Your email is used to sign in and receive important account messages.</p>
+          <form id="email-form">
+            <div class="field"><label>Current email</label><input value="${me.email}" readonly autocomplete="email" /></div>
+            <div class="field"><label for="new-email">New email</label><input id="new-email" name="email" type="email" autocomplete="email" placeholder="name@example.com" ${emailUnavailable ? 'disabled' : ''} /></div>
+            ${raw(emailUnavailable ? '<p class="hint">Email delivery is not connected on this deployment yet, so email changes are paused until an email provider is configured.</p>' : '<p class="hint">We will send a verification code to the new address before changing it.</p>')}
+            <button class="btn ghost" id="email-request" ${emailUnavailable ? 'disabled' : ''}>Send verification code</button>
+            <div id="email-confirm" class="hidden" style="margin-top:14px"><div class="field"><label for="email-code">Verification code</label><input id="email-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" /></div><button class="btn" id="email-confirm-btn">Confirm new email</button></div>
+          </form>
+        </section>
+
+        <section class="card settings-card">
+          <h2>Sign-in &amp; privacy</h2>
+          <div class="settings-list"><div><b>Google sign-in</b><span>${me.signIn.google ? 'Connected' : 'Not connected'}</span></div><div><b>Password sign-in</b><span>${me.signIn.password ? 'Set' : 'Google account'}</span></div><div><b>Account type</b><span>${me.role === 'admin' ? 'Staff admin' : me.role === 'lawyer' ? 'Advocate' : 'Client'}</span></div></div>
+          <p class="small muted" style="margin-top:16px">You can review how LawyerUp handles information in <a href="#/privacy">Privacy</a> and <a href="#/terms">Terms</a>.</p>
+        </section>
+      </div>
+    </div>`;
+
+  $('#account-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const btn = $('#account-save'); btn.disabled = true; btn.textContent = 'Saving…';
+    try { const { user } = await api('/auth/profile', { method: 'PUT', body: { name: e.target.name.value, phone: e.target.phone.value } }); state.me = { ...state.me, ...user }; toast('Profile updated.'); renderNav(); }
+    catch (err) { fail(err); } finally { btn.disabled = false; btn.textContent = 'Save changes'; }
+  });
+  $('#kyc-start')?.addEventListener('click', async () => {
+    const btn = $('#kyc-start'); btn.disabled = true; btn.textContent = 'Checking…';
+    try { const result = await api('/auth/kyc/start', { method: 'POST' }); state.me = { ...state.me, kycStatus: result.kycStatus, kycProvider: state.meta.kycProvider, kycVerifiedAt: result.kycStatus === 'verified' ? new Date().toISOString() : null }; toast(result.note || 'Identity check updated.'); render(); }
+    catch (err) { fail(err); btn.disabled = false; btn.textContent = 'Start identity check'; }
+  });
+  $('#email-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const requestBtn = $('#email-request'); const confirm = $('#email-confirm');
+    if (!confirm.classList.contains('hidden')) {
+      const btn = $('#email-confirm-btn'); btn.disabled = true;
+      try { const { user } = await api('/auth/profile/email/confirm', { method: 'POST', body: { email: e.target.email.value, code: e.target.code.value } }); state.me = { ...state.me, ...user }; toast('Email address updated.'); renderNav(); e.target.reset(); confirm.classList.add('hidden'); }
+      catch (err) { fail(err); } finally { btn.disabled = false; }
+      return;
+    }
+    requestBtn.disabled = true; requestBtn.textContent = 'Sending…';
+    try { await api('/auth/profile/email/request', { method: 'POST', body: { email: e.target.email.value } }); e.target.email.readOnly = true; confirm.classList.remove('hidden'); requestBtn.classList.add('hidden'); toast('Verification code sent to your new email.'); }
+    catch (err) { fail(err); requestBtn.disabled = false; requestBtn.textContent = 'Send verification code'; }
   });
 }
 
@@ -1886,7 +1980,7 @@ const MARKETING = new Set(['/', '/how-it-works', '/for-lawyers', '/about', '/hel
 const routes = [
   [/^\/$/, viewHome], [/^\/find$/, viewSearch], [/^\/how-it-works$/, viewHow], [/^\/for-lawyers$/, viewForLawyers],
   [/^\/about$/, viewAbout], [/^\/help$/, viewHelp], [/^\/privacy$/, viewPrivacy], [/^\/terms$/, viewTerms], [/^\/refunds$/, viewRefunds], [/^\/pricing$/, viewPricing], [/^\/contact$/, viewContact], [/^\/compare$/, viewCompare], [/^\/lawyers\/[\w-]+$/, viewLawyer], [/^\/checkout\/[\w-]+$/, viewCheckout],
-  [/^\/bookings$/, viewBookings], [/^\/bookings\/[\w-]+$/, viewBooking], [/^\/login$/, viewLogin], [/^\/lawyer\/login$/, viewLawyerLogin], [/^\/lawyer\/signup$/, viewLawyerSignup], [/^\/admin\/login$/, viewAdminLogin], [/^\/forgot-password$/, viewForgotPassword], [/^\/complete-profile$/, viewCompleteProfile], [/^\/register$/, viewRegister],
+  [/^\/bookings$/, viewBookings], [/^\/bookings\/[\w-]+$/, viewBooking], [/^\/profile$/, viewProfile], [/^\/login$/, viewLogin], [/^\/lawyer\/login$/, viewLawyerLogin], [/^\/lawyer\/signup$/, viewLawyerSignup], [/^\/admin\/login$/, viewAdminLogin], [/^\/forgot-password$/, viewForgotPassword], [/^\/complete-profile$/, viewCompleteProfile], [/^\/register$/, viewRegister],
   [/^\/workspace$/, () => go('#/practice')], [/^\/admin$/, viewAdmin],
   [/^\/practice$/, viewPractice], [/^\/practice\/schedule$/, viewSchedule], [/^\/practice\/appointments$/, viewAppointments],
   [/^\/practice\/clients$/, viewClients], [/^\/practice\/clients\/[\w-]+$/, viewClient], [/^\/practice\/messages$/, viewInbox],
