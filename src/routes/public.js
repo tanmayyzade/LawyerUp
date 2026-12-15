@@ -44,6 +44,8 @@ r.get('/meta', ah(async (_req, res) => {
     defaultCity: config.defaultCity,
     platformFeePercent: config.platformFeeBps / 100,
     googleSignIn: Boolean(config.google.clientId && config.google.clientSecret),
+    googleMaps: Boolean(config.googleMapsApiKey),
+    googleMapsApiKey: config.googleMapsApiKey || null,
     demoMode: config.demoMode || !config.isProd,
     supportEmail: config.supportEmail || null,
     freeCancelHours: config.freeCancelHours,

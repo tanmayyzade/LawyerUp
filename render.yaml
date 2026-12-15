@@ -28,6 +28,9 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      # Browser-visible Google Maps Demo Key; restrict it to https://lawyerup-sewl.onrender.com/*.
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
       # Google accounts listed here are promoted to staff admin on first sign-in.
       - key: ADMIN_EMAILS
         sync: false

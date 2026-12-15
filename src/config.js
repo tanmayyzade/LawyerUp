@@ -14,8 +14,7 @@ export const config = {
   env: env.NODE_ENV || 'development',
   isTest,
   isProd: env.NODE_ENV === 'production',
-  // Public demo deployment: simulated payments and on-screen OTP stay enabled in production,
-  // and sample data is (re)loaded automatically. Never turn this on for a real launch.
+  // Demo mode is opt-in for private previews; production runs with real providers/configuration.
   demoMode: env.DEMO_MODE === 'true',
   databaseSsl: env.DATABASE_SSL === 'true',
   port: Number(env.PORT || 4173),
@@ -69,6 +68,8 @@ export const config = {
     clientId: env.GOOGLE_CLIENT_ID || '',
     clientSecret: env.GOOGLE_CLIENT_SECRET || '',
   },
+  // Browser-visible Maps JavaScript API key. Restrict it by HTTP referrer in Google Cloud.
+  googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || '',
   // Public origin used for OAuth redirects, e.g. https://lawyerup-sewl.onrender.com (falls back to the request host).
   publicUrl: (env.PUBLIC_URL || '').replace(/\/$/, ''),
   video: {

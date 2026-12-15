@@ -161,7 +161,22 @@ function renderDemoChip() {
 }
 
 // ------------------------------------------------------------------ search
-let map, markers = {};
+let map, markers = {}, googleMapsPromise;
+function loadGoogleMaps() {
+  if (window.google?.maps) return Promise.resolve();
+  if (!state.meta?.googleMapsApiKey) return Promise.reject(new Error('Google Maps is not configured yet.'));
+  if (googleMapsPromise) return googleMapsPromise;
+  googleMapsPromise = new Promise((resolve, reject) => {
+    const callback = `lawyerUpMapsReady_${Date.now()}`;
+    window[callback] = () => { delete window[callback]; resolve(); };
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(state.meta.googleMapsApiKey)}&loading=async&callback=${callback}`;
+    script.async = true; script.defer = true;
+    script.onerror = () => { delete window[callback]; googleMapsPromise = null; reject(new Error('Google Maps could not load.')); };
+    document.head.appendChild(script);
+  });
+  return googleMapsPromise;
+}
 async function viewSearch({ params }) {
   const meta = state.meta;
   const s = {
@@ -237,7 +252,7 @@ async function viewSearch({ params }) {
       : h`<div class="empty">No verified lawyers match in this radius.<br/><button class="btn ghost sm" id="widen" style="margin-top:12px">Search within 50 km</button></div>`;
   $('#widen')?.addEventListener('click', () => { form.radiusKm.value = '50'; submit(); });
   $$('#list [data-compare]').forEach((cb) => cb.addEventListener('change', () => toggleCompare(data.lawyers.find((l) => l.id === cb.dataset.compare), cb)));
-  renderMap(data);
+  await renderMap(data);
   renderCompareTray();
 }
 
@@ -261,23 +276,32 @@ function lawyerCard(l) {
   </article>`;
 }
 
-function renderMap(data) {
-  if (map) { map.remove(); map = null; }
+async function renderMap(data) {
+  if (map) { map = null; }
   const el = $('#map');
-  if (!window.L) { el.innerHTML = '<div class="empty small">Map unavailable offline — results are listed.</div>'; return; }
-  map = L.map(el, { scrollWheelZoom: false }).setView([data.centre.lat, data.centre.lng], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(map);
-  L.marker([data.centre.lat, data.centre.lng], { icon: L.divIcon({ className: '', html: '<div class="pin-me"></div>', iconSize: [16, 16] }) }).addTo(map);
-  L.circle([data.centre.lat, data.centre.lng], { radius: data.radiusKm * 1000, color: '#0a0a0a', weight: 1, fillOpacity: 0.03 }).addTo(map);
+  try { await loadGoogleMaps(); }
+  catch { el.innerHTML = '<div class="empty small">Map unavailable right now — results are listed.</div>'; return; }
+  map = new google.maps.Map(el, {
+    center: { lat: data.centre.lat, lng: data.centre.lng },
+    zoom: 12,
+    mapTypeControl: false,
+    streetViewControl: false,
+    fullscreenControl: true,
+    gestureHandling: 'cooperative',
+  });
+  new google.maps.Marker({ position: { lat: data.centre.lat, lng: data.centre.lng }, map, title: 'Search centre' });
+  new google.maps.Circle({ map, center: { lat: data.centre.lat, lng: data.centre.lng }, radius: data.radiusKm * 1000, strokeColor: '#0a0a0a', strokeOpacity: 0.8, strokeWeight: 1, fillColor: '#0a0a0a', fillOpacity: 0.03 });
   markers = {};
-  const bounds = [[data.centre.lat, data.centre.lng]];
+  const bounds = new google.maps.LatLngBounds({ lat: data.centre.lat, lng: data.centre.lng });
+  const info = new google.maps.InfoWindow();
   for (const l of data.lawyers) {
-    const m = L.marker([l.lat, l.lng], { icon: L.divIcon({ className: '', html: h`<div class="pin">${rupees(l.fee_paise)}</div>`, iconSize: null }) })
-      .addTo(map).bindPopup(h`<b>${l.name}</b><br>${l.area} · ${rupees(l.fee_paise)} / ${l.session_minutes} min<br><a href="#/lawyers/${l.id}">View and book</a>`);
-    m.on('mouseover', () => highlight(l.id, true)); m.on('mouseout', () => highlight(l.id, false));
-    markers[l.id] = m; bounds.push([l.lat, l.lng]);
+    const position = { lat: l.lat, lng: l.lng };
+    const m = new google.maps.Marker({ position, map, title: `${l.name} · ${rupees(l.fee_paise)}` });
+    m.addListener('click', () => { info.setContent(h`<b>${l.name}</b><br>${l.area} · ${rupees(l.fee_paise)} / ${l.session_minutes} min<br><a href="#/lawyers/${l.id}">View and book</a>`); info.open({ anchor: m, map }); });
+    markers[l.id] = m; bounds.extend(position);
   }
-  if (bounds.length > 1) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+  if (data.lawyers.length) map.fitBounds(bounds, { top: 30, right: 30, bottom: 30, left: 30 });
+  google.maps.event.addListenerOnce(map, 'bounds_changed', () => { if (map.getZoom() > 14) map.setZoom(14); });
   $$('.lawyer-card').forEach((c) => {
     c.addEventListener('mouseenter', () => highlight(c.dataset.id, true));
     c.addEventListener('mouseleave', () => highlight(c.dataset.id, false));
@@ -285,7 +309,7 @@ function renderMap(data) {
 }
 function highlight(id, on) {
   $(`.lawyer-card[data-id="${id}"]`)?.classList.toggle('hl', on);
-  markers[id]?.getElement()?.querySelector('.pin')?.classList.toggle('hl', on);
+  markers[id]?.setZIndex(on ? 1000 : undefined);
 }
 
 // ------------------------------------------------------------------ compare

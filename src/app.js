@@ -19,7 +19,7 @@ export function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  // Security headers (CSP allows Razorpay checkout and OpenStreetMap tiles/Leaflet).
+  // Security headers (CSP allows Razorpay checkout and Google Maps).
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
@@ -28,11 +28,11 @@ export function createApp() {
       'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
       'Content-Security-Policy': [
         "default-src 'self'",
-        "script-src 'self' https://checkout.razorpay.com https://unpkg.com",
+        "script-src 'self' https://checkout.razorpay.com https://maps.googleapis.com https://maps.gstatic.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com",
         "font-src 'self' https://fonts.gstatic.com",
-        "img-src 'self' data: https://*.tile.openstreetmap.org https://unpkg.com https://*.googleusercontent.com",
-        "connect-src 'self' https://*.razorpay.com",
+        "img-src 'self' data: https://*.googleapis.com https://*.gstatic.com https://*.googleusercontent.com",
+        "connect-src 'self' https://*.razorpay.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com",
         "frame-src https://api.razorpay.com https://checkout.razorpay.com",
       ].join('; '),
     });
