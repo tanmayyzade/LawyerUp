@@ -76,7 +76,7 @@ pending_payment ──(payment captured)──▶ confirmed ──(lawyer marks 
 
 ## Live demo (Render)
 
-`render.yaml` is a Render Blueprint: a free Node web service plus a free PostgreSQL database. In the Render dashboard, choose **New → Blueprint** and select this repository. Render builds the app, runs the migrations on start, and loads the Mumbai demo data.
+`render.yaml` is a Render Blueprint for a free Node web service backed by a Neon PostgreSQL database. In the Render dashboard, choose **New → Blueprint** and select this repository. Render builds the app, runs the migrations on start, and loads the Mumbai demo data.
 
 The blueprint sets `DEMO_MODE=true`, which keeps these on in production so visitors can try every flow:
 
@@ -86,10 +86,10 @@ The blueprint sets `DEMO_MODE=true`, which keeps these on in production so visit
 
 Turn `DEMO_MODE` off before using real providers or real data.
 
-Render's free tier has limits:
+The free Render web service has limits:
 
 - The web service sleeps after about 15 minutes without visitors, and the first request after that takes about a minute.
-- Free databases expire after 30 days unless you upgrade.
+- Use Neon for the database: Render's free PostgreSQL expires after 30 days.
 
 ## Sign in with Google (free)
 
@@ -110,9 +110,9 @@ How sign-in works:
 - If an existing account has the same verified email, Google sign-in is linked to it.
 - The server handles the whole flow (authorization code + PKCE), so tokens never reach the browser.
 
-## Free database that doesn't expire (Neon)
+## Free database (Neon)
 
-Render's free PostgreSQL is deleted after 30 days. [Neon](https://neon.tech) has a free plan that doesn't expire. To switch:
+[Neon](https://neon.tech) has a free plan with no time limit. The Render Blueprint already expects Neon; it does not create a Render PostgreSQL database.
 
 1. Create a Neon project in the **AWS Asia Pacific (Singapore)** region.
 2. Copy its connection string. It looks like `postgresql://…neon.tech/neondb?sslmode=require`.
