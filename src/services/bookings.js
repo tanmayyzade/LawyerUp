@@ -21,7 +21,7 @@ export function mapOverlapError(err) {
 
 export const BOOKING_COLUMNS = `
   b.id, b.client_id, b.lawyer_id, b.starts_at, b.ends_at, b.mode, b.status,
-  b.fee_paise, b.platform_fee_paise, b.total_paise, b.issue_summary, b.meeting_url,
+  b.fee_paise, b.platform_fee_paise, b.total_paise, b.issue_summary, b.meeting_url, b.lawyer_summary, b.summary_updated_at,
   b.hold_expires_at, b.cancel_reason, b.cancelled_at, b.completed_at, b.created_at,
   b.reschedule_count, b.rescheduled_at,
   cu.name AS client_name, lu.name AS lawyer_name, lp.area AS lawyer_area, lp.office_address,
@@ -29,7 +29,10 @@ export const BOOKING_COLUMNS = `
   (SELECT row_to_json(p) FROM (
      SELECT id, provider, provider_order_id, status, amount_paise, refunded_paise, failure_reason
        FROM payments WHERE booking_id = b.id ORDER BY created_at DESC LIMIT 1) p) AS payment,
-  EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS reviewed`;
+  EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS reviewed,
+  COALESCE((SELECT json_agg(json_build_object('id', d.id, 'filename', d.filename, 'mime_type', d.mime_type,
+    'size_bytes', d.size_bytes, 'created_at', d.created_at) ORDER BY d.created_at)
+    FROM booking_documents d WHERE d.booking_id = b.id), '[]'::json) AS documents`;
 
 export const BOOKING_FROM = `
   FROM bookings b
@@ -55,6 +58,9 @@ export async function getBookingFor(user, bookingId, db = { query }) {
          FROM bookings bk JOIN users u ON u.id = bk.client_id WHERE bk.id = $1`, [b.id]);
     Object.assign(b, x);
   }
+  if (user.role === 'admin') b.documents = [];
+  // A consultation summary is deliberately visible to both participants, while
+  // private lawyer notes remain restricted to the lawyer above.
   return b;
 }
 

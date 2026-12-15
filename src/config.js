@@ -55,6 +55,13 @@ export const config = {
     from: env.EMAIL_FROM || 'LawyerUp <no-reply@localhost>',
     replyTo: env.EMAIL_REPLY_TO || '',
   },
+  reminders: {
+    provider: env.REMINDER_PROVIDER || 'console', // console | meta_whatsapp
+    whatsappToken: env.WHATSAPP_TOKEN || '',
+    whatsappPhoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || '',
+    whatsappTemplate: env.WHATSAPP_TEMPLATE || 'lawyerup_consultation_reminder',
+    whatsappLanguage: env.WHATSAPP_TEMPLATE_LANGUAGE || 'en',
+  },
   // Where people write to us; shown on the Contact and Refunds pages.
   supportEmail: env.SUPPORT_EMAIL || '',
   // Google accounts with these emails become admins when they sign in (comma separated).

@@ -59,6 +59,37 @@ r.get('/:id', ah(async (req, res) => {
   res.json({ booking: await getBookingFor(req.user, loadId(req)) });
 }));
 
+// Small, participant-only attachments for the pre-consultation brief. Files are
+// capped at 4 MB and limited to PDF/JPEG/PNG; identity documents are not a
+// supported upload type and staff cannot access consultation documents.
+r.post('/:id/documents', ah(async (req, res) => {
+  if (req.user.role === 'admin') throw forbidden('Staff cannot read consultation documents.');
+  const b = await getBookingFor(req.user, loadId(req));
+  if (!['pending_payment', 'confirmed', 'completed'].includes(b.status)) throw conflict('Documents cannot be added to this booking.', 'documents_closed');
+  const filename = v.str(req.body?.filename, 'Filename', { max: 180 });
+  const mimeType = v.oneOf(req.body?.mimeType, 'File type', ['application/pdf', 'image/jpeg', 'image/png']);
+  const encoded = v.str(req.body?.data, 'File data', { max: 5_700_000 });
+  const data = Buffer.from(encoded.replace(/^data:[^;]+;base64,/, ''), 'base64');
+  if (!data.length || data.length > 4 * 1024 * 1024) throw badRequest('Each file must be smaller than 4 MB.');
+  const { rows: [doc] } = await query(
+    `INSERT INTO booking_documents (booking_id, uploaded_by, filename, mime_type, size_bytes, data)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, filename, mime_type, size_bytes, created_at`,
+    [b.id, req.user.id, filename.replace(/[\\/\0]/g, '-'), mimeType, data.length, data]);
+  res.status(201).json({ document: doc });
+}));
+
+r.get('/:id/documents/:documentId', ah(async (req, res) => {
+  if (req.user.role === 'admin') throw forbidden('Staff cannot read consultation documents.');
+  const b = await getBookingFor(req.user, loadId(req));
+  if (!v.isUuid(req.params.documentId)) throw notFound('Document not found.');
+  const { rows: [doc] } = await query(
+    'SELECT filename, mime_type, data FROM booking_documents WHERE id = $1 AND booking_id = $2',
+    [req.params.documentId, b.id]);
+  if (!doc) throw notFound('Document not found.');
+  res.set({ 'Content-Type': doc.mime_type, 'Content-Disposition': `inline; filename="${doc.filename.replace(/"/g, '')}"`, 'Cache-Control': 'private, no-store' });
+  res.send(doc.data);
+}));
+
 // Fresh / reused payment order for a booking still on hold.
 r.post('/:id/payment-order', requireRole('client'), ah(async (req, res) => {
   res.json({ checkout: await retryPayment(req.user, loadId(req)) });
@@ -130,6 +161,14 @@ r.put('/:id/notes', requireRole('lawyer'), ah(async (req, res) => {
   const id = loadId(req);
   const notes = v.str(req.body?.notes ?? '', 'Notes', { min: 0, max: 5000, optional: true });
   const { rowCount } = await query('UPDATE bookings SET lawyer_notes = $3, updated_at = now() WHERE id = $1 AND lawyer_id = $2', [id, req.user.id, notes]);
+  if (!rowCount) throw notFound('Booking not found.');
+  res.json({ ok: true });
+}));
+
+r.put('/:id/summary', requireRole('lawyer'), ah(async (req, res) => {
+  const id = loadId(req);
+  const summary = v.rejectSensitive(v.str(req.body?.summary ?? '', 'Summary', { max: 5000, optional: true }), 'Summary');
+  const { rowCount } = await query('UPDATE bookings SET lawyer_summary = $3, summary_updated_at = now(), updated_at = now() WHERE id = $1 AND lawyer_id = $2', [id, req.user.id, summary]);
   if (!rowCount) throw notFound('Booking not found.');
   res.json({ ok: true });
 }));

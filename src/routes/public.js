@@ -8,6 +8,7 @@ import { priceBreakdown } from '../lib/money.js';
 import { slotsForDay } from '../services/availability.js';
 
 const r = Router();
+const COMMON_LANGUAGES = ['English', 'Hindi', 'Marathi', 'Gujarati', 'Tamil', 'Telugu', 'Kannada', 'Bengali', 'Urdu'];
 
 const DISTANCE_SQL = (latP, lngP) => `(6371 * 2 * asin(sqrt(
     power(sin(radians(lp.lat - ${latP}) / 2), 2) +
@@ -16,7 +17,7 @@ const DISTANCE_SQL = (latP, lngP) => `(6371 * 2 * asin(sqrt(
 const LAWYER_CARD = `
   u.id, u.name, lp.headline, lp.experience_years, lp.languages, lp.photo_url, lp.area, c.name AS city,
   lp.fee_paise, lp.session_minutes, lp.modes::text[] AS modes, lp.rating_avg, lp.rating_count, lp.lat, lp.lng,
-  lp.bar_council, lp.enrollment_year, lp.verification_status,
+  lp.bar_council, lp.enrollment_year, lp.verification_status, lp.courts,
   COALESCE((SELECT json_agg(json_build_object('slug', s.slug, 'name', s.name) ORDER BY s.name)
               FROM lawyer_specializations ls JOIN specializations s ON s.id = ls.specialization_id
              WHERE ls.lawyer_id = lp.user_id), '[]') AS specializations`;
@@ -40,7 +41,9 @@ r.get('/meta', ah(async (_req, res) => {
     counts,
     cities: cities.rows,
     specializations: specs.rows,
-    languages: langs.rows.map((r) => r.l),
+    // Keep the filter useful before the first advocate is published, and retain
+    // the common launch-city languages even when the directory is empty.
+    languages: [...new Set([...COMMON_LANGUAGES, ...langs.rows.map((r) => r.l)])].sort(),
     defaultCity: config.defaultCity,
     platformFeePercent: config.platformFeeBps / 100,
     googleSignIn: Boolean(config.google.clientId && config.google.clientSecret),
@@ -54,6 +57,19 @@ r.get('/meta', ah(async (_req, res) => {
     bookingHoldMinutes: config.bookingHoldMinutes,
     payments: { provider: config.payments.provider, razorpayKeyId: config.payments.provider === 'razorpay' ? config.payments.razorpayKeyId : null },
   });
+}));
+
+// A lightweight, privacy-safe empty-state subscription. It does not create an
+// account and is only used to notify someone when a matching advocate goes live.
+r.post('/waitlist', ah(async (req, res) => {
+  const email = v.email(req.body?.email);
+  const phone = req.body?.phone ? v.phone(req.body.phone) : null;
+  const city = v.str(req.body?.city || config.defaultCity, 'City', { max: 80 });
+  const area = v.str(req.body?.area, 'Area', { max: 100, optional: true });
+  const specialization = v.str(req.body?.specialization, 'Legal issue', { max: 80, optional: true });
+  await query(`INSERT INTO waitlist_entries (user_id, email, phone, city, area, specialization)
+               VALUES ($1,$2,$3,$4,$5,$6)`, [req.user?.id || null, email, phone, city, area, specialization]);
+  res.status(201).json({ ok: true, message: 'You are on the list. We will let you know when a matching advocate is available.' });
 }));
 
 /** Locality lookup (our own geocoder for launch cities — no external API key needed). */

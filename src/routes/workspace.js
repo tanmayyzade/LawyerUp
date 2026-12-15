@@ -38,6 +38,7 @@ lawyer.put('/profile', ah(async (req, res) => {
     office_address: v.str(b.officeAddress, 'Office address', { max: 300, optional: true }),
   };
   const languages = (Array.isArray(b.languages) ? b.languages : []).slice(0, 8).map((l) => v.str(l, 'Language', { max: 30 }));
+  const courts = (Array.isArray(b.courts) ? b.courts : []).slice(0, 12).map((c) => v.str(c, 'Court', { max: 100 }));
   const modes = (Array.isArray(b.modes) ? b.modes : []).map((m) => v.oneOf(m, 'Mode', ['video', 'phone', 'in_person']));
   if (!modes.length) throw badRequest('Offer at least one consultation mode.');
   if (!languages.length) throw badRequest('Add at least one language.');
@@ -46,9 +47,9 @@ lawyer.put('/profile', ah(async (req, res) => {
   await tx(async (db) => {
     await db.query(
       `UPDATE lawyer_profiles SET headline=$2, bio=$3, experience_years=$4, fee_paise=$5, session_minutes=$6,
-              office_address=$7, languages=$8, modes=$9::consult_mode[], updated_at=now() WHERE user_id=$1`,
+              office_address=$7, languages=$8, modes=$9::consult_mode[], courts=$10, updated_at=now() WHERE user_id=$1`,
       [req.user.id, fields.headline, fields.bio, fields.experience_years, fields.fee_paise, fields.session_minutes,
-        fields.office_address, languages, modes]);
+        fields.office_address, languages, modes, courts]);
     await db.query('DELETE FROM lawyer_specializations WHERE lawyer_id = $1', [req.user.id]);
     if (specs.length) {
       await db.query(`INSERT INTO lawyer_specializations (lawyer_id, specialization_id)

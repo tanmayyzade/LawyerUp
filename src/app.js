@@ -43,7 +43,9 @@ export function createApp() {
   // Webhook needs the raw body for signature verification — mount before JSON parsing.
   app.post('/api/payments/webhook/razorpay', express.raw({ type: 'application/json', limit: '1mb' }), razorpayWebhook);
 
-  app.use(express.json({ limit: '100kb' }));
+  // Booking documents are sent as base64 JSON and are still capped per file by
+  // the booking route. Keep the request ceiling comfortably above one 4 MB file.
+  app.use(express.json({ limit: '6mb' }));
   app.use(cookieParser());
 
   // CSRF defence for cookie auth (on top of SameSite=Lax): every state-changing API call must declare

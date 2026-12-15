@@ -74,6 +74,20 @@ export function bookingCancelledEmail(b, to, byWhom, refundPaise) {
   };
 }
 
+export function bookingReminderEmail(b, to, kind) {
+  const when = fmtIST(b.starts_at);
+  const mode = { video: 'Video call', phone: 'Phone call', in_person: 'In person' }[b.mode] || b.mode;
+  const lead = kind === 'fifteen_minutes' ? 'starts in about 15 minutes' : 'is tomorrow';
+  return {
+    to,
+    subject: `Reminder: your consultation ${lead}`,
+    text: `Your consultation with ${b.lawyer_name} ${lead}.\n\n${when} (IST), ${mode}\nOpen your booking: ${site()}/#/bookings/${b.id}`,
+    html: layout(`Your consultation ${lead}`, p(`Your consultation with <b>${esc(b.lawyer_name)}</b> ${lead}.`)
+      + p(`<b>${esc(when)}</b> (IST) · ${esc(mode)}`)
+      + btn(`${site()}/#/bookings/${b.id}`, 'Open booking')),
+  };
+}
+
 export function lawyerDecisionEmail(to, name, approved, note) {
   return approved ? {
     to, subject: 'Your LawyerUp profile is live',
@@ -83,5 +97,15 @@ export function lawyerDecisionEmail(to, name, approved, note) {
     to, subject: 'About your LawyerUp profile',
     text: `Hi ${name}, we couldn't verify your enrolment yet.${note ? ` Note: ${note}` : ''} Reply to this email if you think this is a mistake.`,
     html: layout('We couldn\'t verify your profile yet', p(`Hi ${esc(name)}, we couldn't verify your enrolment details.`) + (note ? p(`Note from our team: ${esc(note)}`) : '') + p('Reply to this email if you think this is a mistake.')),
+  };
+}
+
+export function waitlistAvailableEmail(to, city, area, specialization) {
+  const focus = specialization ? ` for ${specialization}` : '';
+  return {
+    to,
+    subject: `A verified advocate is now available${focus}`,
+    text: `A verified advocate is now available${focus} in ${city}${area ? ` near ${area}` : ''}. Browse the directory: ${site()}/#/find`,
+    html: layout('A new advocate is available', p(`A verified advocate is now available${esc(focus)} in <b>${esc(city)}</b>${area ? ` near ${esc(area)}` : ''}.`) + btn(`${site()}/#/find`, 'Browse advocates')),
   };
 }

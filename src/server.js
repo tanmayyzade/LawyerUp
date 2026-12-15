@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { pool, query } from './db/pool.js';
 import { migrate } from './db/migrate.js';
 import { expireStaleHolds } from './services/availability.js';
+import { sendBookingReminders } from './services/notify.js';
 
 await migrate({ log: (m) => console.log(`[db] ${m}`) });
 if (config.demoMode) {
@@ -21,7 +22,10 @@ const server = app.listen(config.port, () => {
 });
 
 // Release unpaid holds every minute.
-const sweeper = setInterval(() => expireStaleHolds({ query }).catch((e) => console.error('[sweeper]', e.message)), 60_000);
+const sweeper = setInterval(() => Promise.all([
+  expireStaleHolds({ query }),
+  sendBookingReminders(),
+]).catch((e) => console.error('[sweeper]', e.message)), 60_000);
 
 // Demo deployments: keep the sample week current (checked hourly).
 const demoRefresh = config.demoMode ? setInterval(async () => {
