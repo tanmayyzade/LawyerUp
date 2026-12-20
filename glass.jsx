@@ -94,16 +94,25 @@ function picker(field) {
   host.className = 'glass-control wide picker-host'
   field.after(host)
   field.classList.add('lu-native')
+  field.setAttribute('aria-hidden','true')
   field.tabIndex = -1
   const focus = () => host.querySelector('button')?.focus()
   field.addEventListener('focus', focus)
-  field.addEventListener('invalid', () => {
+  field.addEventListener('invalid', event => {
+    if (!host.isConnected) return
+    event.preventDefault()
     host.setAttribute('data-invalid','')
+    host.querySelector('button')?.setAttribute('aria-invalid','true')
+    window.lawyerToast?.('Choose a rating before submitting your review.',true)
     focus()
   })
-  field.addEventListener('change', () => host.removeAttribute('data-invalid'))
+  field.addEventListener('change', () => {
+    host.removeAttribute('data-invalid')
+    host.querySelector('button')?.removeAttribute('aria-invalid')
+  })
   mount(host, <Picker field={field}/>, () => {
     field.classList.remove('lu-native')
+    field.removeAttribute('aria-hidden')
     field.removeAttribute('tabindex')
     field.removeEventListener('focus', focus)
     host.remove()

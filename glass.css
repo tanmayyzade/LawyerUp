@@ -27,6 +27,7 @@ select.lu-native {
   clip-path:inset(50%); opacity:0; pointer-events:none; padding:0;
 }
 .picker-host, .lu-picker, .searchbar > div { min-width:0; }
+.picker-host textarea, .choices input[type=radio] { display:none!important; }
 .lu-picker > :first-child { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .lu-picker button { min-width:0; font:inherit; text-align:left; }
 .lu-picker button > span:not([aria-hidden]) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
