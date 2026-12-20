@@ -23,8 +23,7 @@
 
 /* Keep the actual select in the form for validation, reset and FormData. */
 select.lu-native {
-  position:absolute; width:1px!important; height:1px!important; min-width:0!important;
-  clip-path:inset(50%); opacity:0; pointer-events:none; padding:0;
+  display:none!important;
 }
 .picker-host, .lu-picker, .searchbar > div { min-width:0; }
 .picker-host textarea, .choices input[type=radio] { display:none!important; }

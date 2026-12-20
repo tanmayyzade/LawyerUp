@@ -97,6 +97,11 @@ function picker(field) {
   field.setAttribute('aria-hidden','true')
   field.tabIndex = -1
   const focus = () => host.querySelector('button')?.focus()
+  const label = field.labels?.[0]
+  const redirect = event => {
+    if (!host.contains(event.target)) { event.preventDefault(); focus() }
+  }
+  label?.addEventListener('click',redirect)
   field.addEventListener('focus', focus)
   field.addEventListener('invalid', event => {
     if (!host.isConnected) return
@@ -115,6 +120,7 @@ function picker(field) {
     field.removeAttribute('aria-hidden')
     field.removeAttribute('tabindex')
     field.removeEventListener('focus', focus)
+    label?.removeEventListener('click',redirect)
     host.remove()
   })
 }
