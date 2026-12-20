@@ -57,7 +57,6 @@ async function api(path, { method = 'GET', body } = {}) {
 
 let toastTimer;
 function toast(msg, isErr = false) {
-  if (window.lawyerToast) return window.lawyerToast(msg, isErr);
   const t = $('#toast');
   t.textContent = msg; t.className = `toast glass show${isErr ? ' err' : ''}`;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = 'toast glass'; }, 4000);
@@ -413,7 +412,7 @@ function renderCompareTray() {
     <button class="link small" id="clear-compare">Clear</button>`;
   document.body.append(tray);
   $('#do-compare').onclick = () => go(`#/compare?ids=${state.compare.map((c) => c.id).join(',')}`);
-  $('#clear-compare').onclick = () => { state.compare = []; saveJSON('lu.compare', []); $$('[data-compare]:checked').forEach((c) => { c.checked = false; c.dispatchEvent(new Event('change')); }); renderCompareTray(); };
+  $('#clear-compare').onclick = () => { state.compare = []; saveJSON('lu.compare', []); $$('[data-compare]').forEach((c) => { c.checked = false; }); renderCompareTray(); };
 }
 
 async function viewCompare({ params }) {
