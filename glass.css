@@ -20,3 +20,43 @@
 .glass-control .verdict { background-color: var(--brand); color: white; }
 .glass-control .clear-action { color: var(--ink); }
 @media (max-width:760px) { .hero-search .glass-control > * { width: 100%; } }
+
+/* Keep the actual select in the form for validation, reset and FormData. */
+select.lu-native {
+  position:absolute; width:1px!important; height:1px!important; min-width:0!important;
+  clip-path:inset(50%); opacity:0; pointer-events:none; padding:0;
+}
+.picker-host, .lu-picker, .searchbar > div { min-width:0; }
+.lu-picker > :first-child { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.lu-picker button { min-width:0; font:inherit; text-align:left; }
+.lu-picker button > span:not([aria-hidden]) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.picker-host[data-invalid] button { outline:2px solid var(--danger); }
+[data-glass-popup] { z-index:3200; background-color:rgba(255,255,255,.97); }
+[data-glass-popup] [role=option] { min-height:40px; height:auto; padding-block:6px; }
+.glass-control.lu-faq { display:block; max-width:860px; }
+.lu-faq button { font:inherit; cursor:pointer; text-align:left; }
+.lu-input input { background:transparent; box-shadow:none; border:0; backdrop-filter:none; padding:0; }
+.lu-check input, .lu-picker input, .choices input { width:1px; height:1px; padding:0; }
+.lu-notifications { display:contents; }
+:is(.day,.slot,.filter-toggle,.seg button,.sheet-close,.fee-card,.modal,.sheet,.btn):has(> .lu-surface) {
+  isolation:isolate;
+}
+:where(.day,.slot,.filter-toggle,.seg button,.sheet-close,.fee-card,.modal,.sheet,.btn):has(> .lu-surface) { position:relative; }
+.lu-surface { position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:-1; }
+.menu-toggle > .lu-surface { inset:0; height:auto; background:transparent; }
+.menu-toggle > .lu-surface + span { top:17px; }
+.menu-toggle[aria-expanded=true] > .lu-surface + span { transform:translateY(3.5px) rotate(45deg); }
+.profile-toggle { position:relative; }
+.choices [aria-pressed=true] { background:var(--brand-wash); color:var(--brand-deep); }
+.hero-search .field-inline:has(.picker-host) { padding-block:0; }
+.hero-search .lu-picker button { height:36px; padding-inline:8px; }
+.filters .field-inline:has(.picker-host) > span.picker-host { margin:0; font-size:14px; }
+.filters .field-inline .glass-control span { margin:0; font-size:inherit; color:inherit; }
+.search-mini .lu-input { max-width:260px; }
+.searchbar { grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto; }
+@media (max-width:1080px) { .searchbar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:760px) {
+  .searchbar { grid-template-columns:minmax(0,1fr); }
+  .search-mini .lu-input { max-width:none; }
+  .hero-search .lu-picker button { height:48px; }
+}
