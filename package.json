@@ -4,12 +4,8 @@
   "private": true,
   "description": "LawyerUp — find a lawyer, compare fees and book a consultation. Milestone 1: full-stack core (Mumbai demo, India-ready).",
   "type": "module",
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=20" },
   "scripts": {
-    "postinstall": "npm run build:glass",
-    "build:glass": "esbuild glass.jsx --bundle --minify --jsx=automatic --outfile=public/glass.js && tailwindcss -i glass.css -o public/glass.css --minify",
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "db:migrate": "node src/db/migrate.js",
@@ -18,18 +14,11 @@
     "test": "node --test --test-concurrency=1 --test-reporter=spec test/*.test.js"
   },
   "dependencies": {
-    "@tailwindcss/cli": "^4.3.5",
-    "@ui-sdk/core": "^0.1.0-beta.13",
-    "@ui-sdk/react": "^0.1.0-beta.13",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.5",
-    "esbuild": "^0.28.2",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
-    "pg": "^8.13.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tailwindcss": "^4.3.5"
+    "pg": "^8.13.1"
   },
   "devDependencies": {
     "supertest": "^7.0.0"
