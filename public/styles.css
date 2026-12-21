@@ -980,25 +980,16 @@ label.chip:has(input:checked), .pill.solid, .side-nav a.on, .badge {
 
 .hero .fee-card, .hero .hero-search, .preview.card { background: #fff; }
 .hero-note, .hero .muted, .calculator .muted { color: #384942; }
-.hero-search .btn, .slot-choices [aria-pressed="true"] { background: #096544; color: white; }
+.hero-search .btn { background: #096544; color: white; }
 .hero-search .btn::before { display: none; }
 .calculator label { font-size: 16px; font-weight: 600; }
 .calculator input[type=range] { display: block; width: 100%; padding: 0; margin: 8px 0; accent-color: var(--brand); cursor: pointer; box-shadow: none; }
 .calculator .receipt { padding: 0; box-shadow: none; }
-.samples h2 { font-size: 24px; }
-.samples .price { display: grid; justify-items: start; align-content: center; gap: 5px; }
 .preview { max-width: 680px; margin: 20px auto; display: grid; gap: 16px; }
 .preview.card { padding: clamp(18px, 4vw, 32px); }
 .preview p, .preview h1, .preview h2 { margin: 0; }
 .preview .btn, .preview .pill { justify-self: start; }
 .preview summary, .support-item summary { cursor: pointer; color: var(--brand-deep); font-weight: 600; }
-.slot-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-#preview-total { display: grid; gap: 18px; }
-.workspace-example { display: block; background: white; padding: 18px; border: 1px solid var(--line); border-radius: 16px; margin-left: 0; }
-.workspace-example div, .support-item { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.workspace-example b { display: inline-block; min-width: 90px; }
-.workspace-example p, .preview details p { margin-top: 14px; }
-.modal:has(.workspace-example) { max-height: 90dvh; overflow: auto; background: white; }
 .support-item { overflow-wrap: anywhere; }
 .support-item p { white-space: pre-wrap; }
 .search-skeleton { height: 160px; border-radius: 20px; background: linear-gradient(105deg,#edf2ef 30%,#fff 48%,#edf2ef 66%) 0 0 / 250% 100%; }
@@ -1011,15 +1002,32 @@ label.chip:has(input:checked), .pill.solid, .side-nav a.on, .badge {
 @keyframes search-loading { to { background-position: -200% 0; } }
 @keyframes answer-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (max-width: 640px) {
-  .samples .price { grid-column: 1 / -1; }
   .hero .fee-card { padding: 20px; }
   #waitlist-form { flex-wrap: wrap; }
 }
 @keyframes float-in { from { opacity: 0; transform: translateY(24px) scale(0.97); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 #jump-waitlist { background: none; border: 0; padding: 0; font: inherit; color: var(--brand-deep); cursor: pointer; text-decoration: underline; }
-#list:has(.samples) + #map { order: 0; }
 #list .empty:has(.waitlist) { padding: 8px 0; }
 @media (max-width: 640px) {
-  .samples .price { grid-template-columns: 1fr auto; padding-top: 12px; border-top: 1px solid var(--line); }
-  .samples .price a { grid-area: 1 / 2 / 3 / 3; }
+}
+
+.landing .bar { justify-content:center; }
+.landing :is(.menu-toggle, #account, #nav) { display:none; }
+.role-picker { min-height: 90svh; display:grid; place-content:center; padding:140px 20px 80px; text-align:center; }
+.role-picker h1 { font-size:clamp(36px,5vw,64px); max-width:16em; margin:0 auto 44px; letter-spacing:-.05em; line-height:1.06; text-wrap:balance; }
+.role-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; max-width:810px; margin:auto; text-align:left; }
+.role-options a { display:grid; grid-template-rows:auto auto 1fr auto; padding:32px; color:var(--ink); background:white; border-radius:26px; border:1px solid var(--line); text-decoration:none; box-shadow:0 14px 40px -24px #073e3244; transition:transform .2s; }
+.role-options a:hover { transform:translateY(-3px); border-color:var(--brand); }
+.role-options svg { width:50px; height:50px; padding:12px; color:var(--brand); background:#e7f5ef; border-radius:16px; stroke:currentColor; stroke-width:1.6; fill:none; }
+.role-options h2 { font-size:28px; letter-spacing:-.04em; margin:24px 0 8px; }
+.role-options p { color:#46554f; margin:0 0 28px; }
+.role-options strong { color:var(--brand-deep); font-size:16px; }
+@media(max-width:660px) {
+ .role-picker { padding:108px 16px 48px; }
+ .role-picker h1 { margin-bottom:24px; }
+ .role-options { grid-template-columns:1fr; gap:14px; }
+ .role-options a { padding:22px; }
+ .role-options svg { width:38px; height:38px; padding:8px; }
+ .role-options h2 { font-size:23px; margin:12px 0 4px; }
+ .role-options p { margin-bottom:14px; font-size:15px; }
 }

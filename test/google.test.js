@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { app, resetDb, login, pool, query } from './helpers.js';
+import { app, resetDb, login, pool, query, nextSlot, newClient, bookAndPay } from './helpers.js';
 import { _setExchangeForTests } from '../src/providers/google.js';
 
 const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -105,4 +105,44 @@ test('open redirects are not possible through ?next', async () => {
 
 test('meta tells the UI Google sign-in is available', async () => {
   assert.equal((await request(app).get('/api/meta')).body.googleSignIn, true);
+});
+
+test('Google work email creates a pending lawyer only after enrolment submission', async () => {
+  const claims = { sub:'g-work', email:'new-advocate@example.com', name:'New Advocate' };
+  const {agent,cb} = await signInWithGoogle(claims, {next:'#/lawyer/signup'});
+  assert.equal(cb.headers.location, '/#/lawyer/signup');
+  assert.equal((await agent.get('/api/auth/me')).body.user, null);
+  assert.equal((await agent.get('/api/auth/lawyer-identity')).body.email, claims.email);
+  const body = {role:'lawyer', googleSignup:true, email:claims.email, name:claims.name, phone:'9876522233',
+    modes:['video','phone','in_person'], officeAddress:'Office 1, Fort', password:'Testing888', feeRupees:1000, barCouncil:'Maharashtra', enrollmentNumber:'TEST/467', specializations:['property']};
+  await request(app).post('/api/auth/register').send(body).expect(400);
+  await agent.post('/api/auth/register').send({...body,email:'other@example.com'}).expect(400);
+  const result = await agent.post('/api/auth/register').send(body).expect(201);
+  assert.equal(result.body.user.role,'lawyer');
+  assert.equal((await query('SELECT verification_status FROM lawyer_profiles WHERE user_id=$1',[result.body.user.id])).rows[0].verification_status,'pending');
+  const again = await signInWithGoogle(claims, {next:'#/lawyer/signup'});
+  assert.equal(again.cb.headers.location,'/#/practice');
+
+  const id = result.body.user.id;
+  const staff = await login('admin@lawyerup.dev');
+  await staff.post(`/api/admin/lawyers/${id}/verification`).send({decision:'verified'}).expect(200);
+  const client = await newClient();
+  for (const mode of ['video','phone','in_person']) {
+    const slot = await nextSlot(id);
+    const {booking} = await bookAndPay(client,id,slot,mode);
+    assert.equal(booking.status, 'confirmed');
+    const path = `/api/bookings/${booking.id}`;
+    const fromPractice = (await again.agent.get(path).expect(200)).body.booking;
+    const fromClient = (await client.get(path).expect(200)).body.booking;
+    assert.equal(fromPractice.mode,mode);
+    assert.equal(Date.parse(fromClient.starts_at), Date.parse(slot.startsAt));
+    if (mode === 'video') {
+      assert.ok(fromClient.meeting_url.startsWith('https://'));
+      assert.equal(fromClient.meeting_url,fromPractice.meeting_url);
+    } else {
+      assert.equal(fromClient.meeting_url,null);
+      if (mode === 'phone') assert.ok(fromPractice.client_phone);
+      if (mode === 'in_person') assert.equal(fromClient.office_address,body.officeAddress);
+    }
+  }
 });

@@ -89,6 +89,20 @@ r.post('/password/reset', limiter(10), ah(async (req, res) => {
   res.json({ user: publicUser(user) });
 }));
 
+// Google proves ownership of a work email. Enrolment still requires staff approval.
+const signupSecret = 'lawyer-signup:' + config.jwtSecret;
+const signupCookie = 'lu_advocate_signup';
+const signupOptions = { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: '/api/auth' };
+function signupIdentity(req) {
+  try {
+    return jwt.verify(req.cookies[signupCookie], signupSecret, { audience: 'advocate-signup' });
+  } catch { return null; }
+}
+r.get('/lawyer-identity', (req, res) => {
+  const identity = signupIdentity(req);
+  res.set('Cache-Control','no-store').json(identity ? {email:identity.email, name:identity.name} : {});
+});
+
 // ---------------------------------------------------------------- register
 r.post('/register', limiter(20), ah(async (req, res) => {
   const b = req.body || {};
@@ -108,7 +122,12 @@ r.post('/register', limiter(20), ah(async (req, res) => {
       if (loc) ({ lat, lng } = loc);
     }
     const specs = Array.isArray(b.specializations) ? b.specializations.slice(0, 6) : [];
+    const modes = Array.isArray(b.modes) ? [...new Set(b.modes.map(mode =>
+      v.oneOf(mode, 'Mode', ['video', 'phone', 'in_person'])))] : ['video','phone'];
+    if (!modes.length) throw badRequest('Choose at least one consultation mode.');
+    const officeAddress = v.str(b.officeAddress, 'Office address', {max:300, optional:!modes.includes('in_person')});
     lawyer = {
+      modes, officeAddress,
       barCouncil: v.str(b.barCouncil, 'Bar Council', { max: 120 }),
       enrollmentNumber: v.str(b.enrollmentNumber, 'Enrolment number', { min: 3, max: 40 }).toUpperCase(),
       enrollmentYear: v.int(b.enrollmentYear, 'Enrolment year', { min: 1950, max: new Date().getFullYear(), optional: true }),
@@ -121,23 +140,25 @@ r.post('/register', limiter(20), ah(async (req, res) => {
     };
   }
 
+  const identity = lawyer && b.googleSignup === true ? signupIdentity(req) : null;
+  if (b.googleSignup && (!identity || identity.email !== email)) throw badRequest('Verify your work email again with Google.');
   const user = await tx(async (db) => {
-    await consumeCode(db, email, 'register', b.otpCode);
+    if (!identity) await consumeCode(db, email, 'register', b.otpCode);
     const dupe = await db.query('SELECT 1 FROM users WHERE lower(email) = $1 OR phone = $2', [email, phone]);
     if (dupe.rowCount) throw conflict('An account with this email or phone already exists.', 'account_exists');
 
     const { rows: [u] } = await db.query(
-      `INSERT INTO users (role, name, email, phone, password_hash, email_verified)
-       VALUES ($1,$2,$3,$4,$5,true) RETURNING *`, [role, name, email, phone, await hashPassword(password)]);
+      `INSERT INTO users (role, name, email, phone, password_hash, email_verified, google_sub)
+       VALUES ($1,$2,$3,$4,$5,true,$6) RETURNING *`, [role, name, email, phone, await hashPassword(password), identity?.sub || null]);
 
     if (lawyer) {
       try {
         await db.query(
           `INSERT INTO lawyer_profiles (user_id, bar_council, enrollment_number, enrollment_year, experience_years, fee_paise,
-                                        session_minutes, city_id, area, lat, lng, languages)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+                                        session_minutes, city_id, area, lat, lng, languages, modes, office_address)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::consult_mode[],$14)`,
           [u.id, lawyer.barCouncil, lawyer.enrollmentNumber, lawyer.enrollmentYear, lawyer.experienceYears, lawyer.feePaise,
-            lawyer.sessionMinutes, lawyer.cityId, lawyer.area, lawyer.lat, lawyer.lng, lawyer.languages]);
+            lawyer.sessionMinutes, lawyer.cityId, lawyer.area, lawyer.lat, lawyer.lng, lawyer.languages, lawyer.modes, lawyer.officeAddress]);
       } catch (err) {
         if (err.code === '23505') throw conflict('This Bar Council enrolment number is already registered.', 'enrollment_exists');
         throw err;
@@ -158,6 +179,7 @@ r.post('/register', limiter(20), ah(async (req, res) => {
   });
 
   issueSession(res, user);
+  if (identity) res.clearCookie(signupCookie, signupOptions);
   res.status(201).json({ user: publicUser(user) });
 }));
 
@@ -273,11 +295,14 @@ r.get('/google/start', (req, res) => {
 });
 
 r.get('/google/callback', ah(async (req, res) => {
-  const fail = (code) => { res.clearCookie(OAUTH_COOKIE, { path: '/api/auth/google' }); res.redirect(`/#/login?error=${code}`); };
+  let loginPage = '#/login';
+  const fail = (code) => { res.clearCookie(OAUTH_COOKIE, { path: '/api/auth/google' }); res.redirect(`/${loginPage}?error=${code}`); };
   if (!googleEnabled()) return fail('google_off');
   if (req.query.error) return fail('google_cancelled');
   let saved;
   try { saved = jwt.verify(req.cookies?.[OAUTH_COOKIE] || '', config.jwtSecret); } catch { return fail('google_expired'); }
+  const advocate = saved.next === '#/lawyer/signup';
+  if (advocate) loginPage = '#/lawyer/login';
   if (!req.query.state || req.query.state !== saved.state || !req.query.code) return fail('google_state');
 
   let id;
@@ -285,6 +310,17 @@ r.get('/google/callback', ah(async (req, res) => {
   catch (err) { if (!config.isTest) console.error('[google]', err.message); return fail('google_failed'); }
   if (!id.emailVerified) return fail('google_unverified');
 
+  if (advocate) {
+    const existing = await query('SELECT role FROM users WHERE google_sub=$1 OR lower(email)=$2', [id.sub,id.email]);
+    if (existing.rows.some(u => u.role !== 'lawyer')) return fail('separate_account');
+    if (!existing.rowCount) {
+      const token = jwt.sign({sub:id.sub,email:id.email,name:id.name}, signupSecret,
+        {audience:'advocate-signup',expiresIn:'20m'});
+      res.clearCookie(OAUTH_COOKIE, {path:'/api/auth/google'});
+      res.cookie(signupCookie, token, {...signupOptions,maxAge:1200000});
+      return res.redirect('/#/lawyer/signup');
+    }
+  }
   const user = await tx(async (db) => {
     let { rows: [u] } = await db.query('SELECT * FROM users WHERE google_sub = $1', [id.sub]);
     if (!u) {
@@ -314,7 +350,7 @@ r.get('/google/callback', ah(async (req, res) => {
 
   res.clearCookie(OAUTH_COOKIE, { path: '/api/auth/google' });
   issueSession(res, user);
-  const next = saved.next || homeFor(user);
+  const next = user.role === 'client' ? saved.next || homeFor(user) : homeFor(user);
   res.redirect(!user.phone && user.role === 'client' ? `/#/complete-profile?next=${encodeURIComponent(next)}` : `/${next}`);
 }));
 

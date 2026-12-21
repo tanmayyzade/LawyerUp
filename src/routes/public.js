@@ -1,6 +1,6 @@
 import { rateLimit } from '../lib/security.js';
 import { Router } from 'express';
-import { config } from '../config.js';
+import { config, checkoutAvailable } from '../config.js';
 import { query } from '../db/pool.js';
 import { ah, badRequest, notFound } from '../lib/errors.js';
 import * as v from '../lib/validate.js';
@@ -51,12 +51,13 @@ r.get('/meta', ah(async (_req, res) => {
     googleMaps: Boolean(config.googleMapsApiKey),
     googleMapsApiKey: config.googleMapsApiKey || null,
     emailProvider: config.email.provider,
+    emailCodes: config.email.provider !== "console" || !config.isProd || config.demoMode,
     kycProvider: config.kyc.provider,
     demoMode: config.demoMode || !config.isProd,
     supportEmail: config.supportEmail || null,
     freeCancelHours: config.freeCancelHours,
     bookingHoldMinutes: config.bookingHoldMinutes,
-    payments: { provider: config.payments.provider, razorpayKeyId: config.payments.provider === 'razorpay' ? config.payments.razorpayKeyId : null },
+    payments: { available: checkoutAvailable(), provider: config.payments.provider, razorpayKeyId: config.payments.provider === 'razorpay' ? config.payments.razorpayKeyId : null },
   });
 }));
 

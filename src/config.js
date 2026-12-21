@@ -84,3 +84,10 @@ export const config = {
     jitsiBaseUrl: env.JITSI_BASE_URL || 'https://meet.jit.si',
   },
 };
+
+
+export function checkoutAvailable() {
+  const p = config.payments;
+  if (p.provider === 'mock') return !config.isProd || config.demoMode;
+  return p.provider === 'razorpay' && Boolean(p.razorpayKeyId && p.razorpayKeySecret && p.razorpayWebhookSecret);
+}

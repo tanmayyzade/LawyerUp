@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { config } from '../config.js';
+import { config, checkoutAvailable } from '../config.js';
 import { query, tx } from '../db/pool.js';
 import { HttpError } from '../lib/errors.js';
 import { ah, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
@@ -40,6 +40,7 @@ r.get('/', ah(async (req, res) => {
 // Create a booking (holds the slot) and open a payment order.
 r.post('/', requireRole('client'), ah(async (req, res) => {
   const b = req.body || {};
+  if (!checkoutAvailable()) throw new HttpError(503, 'Online payments are unavailable. No appointment was held.', 'checkout_unavailable');
   if (!req.user.phone) {
     throw new HttpError(403, 'Add your mobile number so your lawyer can reach you.', 'phone_required');
   }
