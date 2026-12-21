@@ -476,7 +476,7 @@ async function viewCompare({ params }) {
     <button class="link small muted" data-back>← Back to results</button>
     <h1 style="margin-top:8px">Compare advocates</h1>
     <p class="muted">Bold marks the best value in each row. Facts are shown as provided and verified by LawyerUp where noted.</p>
-    <div class="table-wrap"><table class="compare">
+    <div class="table-wrap"><table class="compare by-lawyer">
       <tr><th></th>${ls.map((l) => raw(h`<td><div class="avatar" style="margin-bottom:8px">${initials(l.name)}</div><b>${l.name}</b><div class="small muted">${l.area}</div></td>`))}</tr>
       ${raw(row('Consultation fee', (l) => h`${rupees(l.fee_paise)}`, (l) => l.fee_paise === min((x) => x.fee_paise)))}
       ${raw(row('Session length', (l) => h`${l.session_minutes} min`, (l) => l.session_minutes === max((x) => x.session_minutes)))}
@@ -495,6 +495,11 @@ async function viewCompare({ params }) {
 }
 
 // ------------------------------------------------------------------ profile + booking
+function markSelection(button, selected) {
+  button.classList.toggle('on', selected);
+  button.setAttribute('aria-pressed', String(selected));
+}
+
 async function viewLawyer({ path }) {
   const id = path.split('/')[2];
   loading();
@@ -536,7 +541,7 @@ async function viewLawyer({ path }) {
           <table class="breakdown">${[1, 2, 3, 4, 5, 6, 0].map((d) => raw(h`<tr><td>${WEEKDAYS[d]}</td><td class="muted">${(byDay[d] || ['Closed']).join(', ')}</td></tr>`))}</table>
         </div>
         <div class="card"><h3>Reviews</h3>
-          ${raw(data.reviews.length ? data.reviews.map((r) => h`<div class="review"><span class="stars">${stars(r.rating)}</span> <b>${r.client_first_name}</b> <span class="small muted">· ${fmt(r.created_at, { month: 'short', year: 'numeric' })}</span><div>${r.comment || ''}</div></div>`).join('') : '<p class="muted">No reviews yet.</p>')}
+          ${raw(data.reviews.length ? data.reviews.map((r) => h`<div class="review"><span class="stars">${stars(r.rating)}</span> <b>${r.client_first_name}</b> <span class="small muted">· ${fmt(r.created_at, { month: 'short', year: 'numeric' })}</span><div class="review-copy">${r.comment || ''}</div></div>`).join('') : '<p class="muted">No reviews yet.</p>')}
         </div>
       </div>
       <aside class="card glass sticky" id="book">
@@ -561,7 +566,7 @@ async function viewLawyer({ path }) {
       </aside>
     </div>`;
 
-  const setMode = (m) => { sel.mode = m; $$('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); };
+  const setMode = (m) => { sel.mode = m; $$('#modes button').forEach((b) => markSelection(b, b.dataset.mode === m)); };
   $$('#modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   setMode(l.modes.includes(sel.mode) ? sel.mode : l.modes[0]);
 
@@ -587,7 +592,7 @@ async function viewLawyer({ path }) {
     const request = ++requestNumber;
     $('#continue').disabled = true;
     sel.day = day;
-    $$('#days .day').forEach((b) => b.classList.toggle('on', b.dataset.day === day));
+    $$('#days .day').forEach((b) => markSelection(b, b.dataset.day === day));
     $('#slots').innerHTML = '<div class="spinner"></div>';
     let slots;
     try { ({slots} = await api(`/lawyers/${l.id}/slots?date=${day}`)); }
@@ -600,11 +605,11 @@ async function viewLawyer({ path }) {
     if (!slots.length) { $('#slots').innerHTML = '<p class="small muted" style="margin-top:12px">Not available on this day.</p>'; }
     else {
       const any = slots.some((x) => x.available);
-      $('#slots').innerHTML = h`<div class="slots">${slots.map((x) => raw(h`<button type="button" class="slot ${sel.slot?.startsAt === x.startsAt ? 'on' : ''}" data-start="${x.startsAt}" ${x.available ? '' : 'disabled'}>${fmtTime(x.startsAt)}</button>`))}</div>
+      $('#slots').innerHTML = h`<div class="slots">${slots.map((x) => raw(h`<button type="button" class="slot ${sel.slot?.startsAt === x.startsAt ? 'on' : ''}" aria-pressed="${sel.slot?.startsAt === x.startsAt}" data-start="${x.startsAt}" ${x.available ? '' : 'disabled'}>${fmtTime(x.startsAt)}</button>`))}</div>
         ${raw(any ? '' : '<p class="small muted" style="margin-top:8px">Fully booked — try another day.</p>')}`;
       $$('#slots .slot').forEach((b) => b.addEventListener('click', () => {
         sel.slot = slots.find((x) => x.startsAt === b.dataset.start);
-        $$('#slots .slot').forEach((x) => x.classList.toggle('on', x === b)); updateCta();
+        $$('#slots .slot').forEach((x) => markSelection(x, x === b)); updateCta();
       }));
     }
     updateCta();
@@ -651,7 +656,6 @@ async function viewLawyer({ path }) {
     if (!calendar.isConnected || requestNumber) return;
     if (slots.some(x => x.available)) {
       await loadDay(d);
-      if (calendar.isConnected && sel.day === d) calendar.scrollLeft = $('.on',calendar).offsetLeft - calendar.firstElementChild.offsetLeft;
       return;
     }
   }
@@ -690,7 +694,7 @@ async function viewCheckout({ path }) {
     app.innerHTML = h`
       <div style="max-width:640px;margin:0 auto">
         <h1>Confirm & pay</h1>
-        <div class="notice strong" id="hold">Slot held for <b id="countdown">—</b>. Complete payment to confirm.</div>
+        <div class="notice strong" id="hold"><span id="hold-label">Time left to pay</span> <b id="countdown" role="timer">—</b>. Pay before the hold ends to secure this time.</div>
         <div class="card" style="margin-top:14px">
           <div class="profile-head" style="margin-bottom:10px"><div class="avatar">${initials(b.lawyer_name)}</div>
             <div><h3 style="margin:0">${b.lawyer_name}</h3><div class="muted small">${MODE[b.mode]} · ${fmtDateTime(b.starts_at)} – ${fmtTime(b.ends_at)} IST</div></div></div>
@@ -717,6 +721,10 @@ async function viewCheckout({ path }) {
       const ms = left();
       const el = $('#countdown'); if (!el) return;
       el.textContent = `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+      if (ms && ms <= 60000) {
+        $('#hold-label').textContent = 'Less than one minute left';
+        $('#hold').classList.add('urgent');
+      }
       if (!ms) { $('#hold').innerHTML = 'Your hold has expired. If you still pay, we confirm the slot if it is free — otherwise you get an automatic full refund.'; }
     };
     tick(); every(1000, tick);
@@ -959,7 +967,7 @@ function openReschedule(b, onDone) {
     return h`<button type="button" class="day" data-day="${d}"><small>${fmt(dt, { weekday: 'short' })}</small><b>${fmt(dt, { day: 'numeric' })}</b><small>${fmt(dt, { month: 'short' })}</small></button>`;
   }).join('');
   const load = async (day) => {
-    $$('#rs-days .day', sheet).forEach((x) => x.classList.toggle('on', x.dataset.day === day));
+    $$('#rs-days .day', sheet).forEach((x) => markSelection(x, x.dataset.day === day));
     $('#rs-slots', sheet).innerHTML = '<div class="spinner"></div>';
     const { slots } = await api(`/lawyers/${b.lawyer_id}/slots?date=${day}`);
     const open = slots.filter((s) => s.startsAt !== new Date(b.starts_at).toISOString());
@@ -968,7 +976,7 @@ function openReschedule(b, onDone) {
       : '<p class="small muted" style="margin-top:12px">No hours on this day.</p>';
     $$('#rs-slots .slot', sheet).forEach((btn) => btn.addEventListener('click', () => {
       pick = btn.dataset.start;
-      $$('#rs-slots .slot', sheet).forEach((x) => x.classList.toggle('on', x === btn));
+      $$('#rs-slots .slot', sheet).forEach((x) => markSelection(x, x === btn));
       $('#rs-pick', sheet).textContent = `New time: ${fmtDateTime(pick)}`;
       $('#rs-go', sheet).disabled = false;
     }));
@@ -1509,6 +1517,9 @@ async function viewSchedule({ params }) {
   pc.innerHTML = h`
     <div class="sched-meta"><b>${rangeLabel}</b>
       <span class="legend"><i class="lg-open"></i>Open hours <i class="lg-conf"></i>Confirmed <i class="lg-pend"></i>Awaiting payment <i class="lg-done"></i>Completed</span></div>
+    <label class="schedule-picker">Day
+      <select id="schedule-day">${days.map(d => raw(h`<option value="${d}" ${d === todayStr ? 'selected' : ''}>${fmt(d+'T12:00:00+05:30',{weekday:'long',day:'numeric',month:'short'})}</option>`))}</select>
+    </label>
     <div class="sched-wrap card">
       <div class="sched" style="--rows:${(hi - lo) / 60};--px:${PX}px">
         <div class="sched-times">${hours.map((m) => raw(h`<span style="top:${y(m)}px">${fmt(`2000-01-01T${String(Math.floor(m / 60)).padStart(2, '0')}:00:00+05:30`, { hour: 'numeric' })}</span>`))}</div>
@@ -1517,7 +1528,7 @@ async function viewSchedule({ params }) {
           const block = data.blocks.find((b) => b.day === d);
           const rules = data.rules.filter((r) => r.weekday === wd);
           const bs = data.bookings.filter((b) => istDay(b.starts_at) === d);
-          return raw(h`<div class="sched-day ${d === todayStr ? 'is-today' : ''}">
+          return raw(h`<div data-date="${d}" class="sched-day ${d === todayStr ? 'is-today' : ''}">
             <div class="sched-dh"><small>${fmt(`${d}T12:00:00+05:30`, { weekday: 'short' })}</small><b>${fmt(`${d}T12:00:00+05:30`, { day: 'numeric' })}</b></div>
             <div class="sched-col" style="height:${y(hi)}px">
               ${hours.map((m) => raw(h`<i class="hl" style="top:${y(m)}px"></i>`))}
@@ -1534,6 +1545,11 @@ async function viewSchedule({ params }) {
       </div>
     </div>
     <p class="small muted" style="margin-top:12px">Times are in IST. Change your weekly hours or block a day in <a href="#/practice/availability">Hours and days off</a>.</p>`;
+  const picker = $('#schedule-day', pc);
+  const selectDay = () => $$('.sched-day', pc).forEach(day =>
+    day.classList.toggle('selected-day', day.dataset.date === picker.value));
+  picker.onchange = selectDay;
+  selectDay();
   const nowEl = $('.now-line'); if (nowEl) nowEl.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
@@ -1709,7 +1725,7 @@ async function viewReviews() {
   const total = reviews.length;
   const avg = total ? reviews.reduce((s, r) => s + r.rating, 0) / total : 0;
   pc.innerHTML = h`
-    <div class="grid-2" style="grid-template-columns:320px minmax(0,1fr)">
+    <div class="grid-2 review-layout">
       <aside class="card glass">
         <div class="big-rating">${total ? avg.toFixed(1) : '—'}</div>
         <div class="stars" style="font-size:18px">${total ? stars(avg) : ''}</div>
@@ -1718,7 +1734,7 @@ async function viewReviews() {
       </aside>
       <section class="card">${raw(total ? reviews.map((r) => h`<div class="review"><div class="row" style="justify-content:space-between;flex-wrap:nowrap">
           <span><span class="stars">${stars(r.rating)}</span> <b>${r.client_name}</b></span><a class="small muted" href="#/bookings/${r.booking_id}">${fmt(r.created_at, { day: 'numeric', month: 'short', year: 'numeric' })}</a></div>
-          <div style="margin-top:4px">${r.comment || raw('<span class="muted">No comment</span>')}</div></div>`).join('')
+          <div class="${r.comment ? 'review-copy' : ''}" style="margin-top:4px">${r.comment || raw('<span class="muted">No comment</span>')}</div></div>`).join('')
         : '<div class="empty small">Clients can review you after a completed consultation.</div>')}</section>
     </div>`;
 }
@@ -1911,7 +1927,7 @@ async function viewAdmin({ params }) {
       ${lawyers.map((l) => raw(h`<tr><td><b>${l.name}</b><div class="small muted">${l.area || ''}, ${l.city} · ${l.experience_years} yrs</div></td>
         <td><span class="mono">${l.enrollment_number}</span><div class="small muted">${l.bar_council}${l.enrollment_year ? ` · ${l.enrollment_year}` : ''}</div></td>
         <td class="small">${l.email}<br>${l.phone}</td><td><span class="pill ${l.kyc_status === 'verified' ? 'solid' : 'dim'}">${l.kyc_status.replace('_', ' ')}</span></td>
-        <td>${raw(status === 'pending' ? h`<div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-v="${l.id}" data-d="verified">Approve</button><button class="btn ghost sm" data-v="${l.id}" data-d="rejected">Reject</button></div>` : h`<span class="small muted">${l.verification_note || ''}</span>`)}</td></tr>`))}
+        <td>${raw(status === 'pending' ? h`<div class="row"><button class="btn sm" data-v="${l.id}" data-d="verified">Approve</button><button class="btn ghost sm" data-v="${l.id}" data-d="rejected">Reject</button></div>` : h`<span class="small muted">${l.verification_note || ''}</span>`)}</td></tr>`))}
       </table></div>` : '<div class="empty">Nothing here.</div>')}`;
   app.insertAdjacentHTML('beforeend','<section class="section"><h2>Support inbox</h2><div id="support-inbox"></div></section>');
   loadSupport($('#support-inbox'));
@@ -2258,7 +2274,16 @@ async function render() {
   if (!route.path.match(/^\/find$/)) $('.compare-tray')?.remove();
   const view = routes.find(([re]) => re.test(route.path))?.[1];
   if (!view) { app.innerHTML = '<div class="empty">Page not found. <a href="#/">Go home</a></div>'; return; }
-  try { await view(route); } catch (e) {
+  try {
+    await view(route);
+    // Stack narrow tables without losing the corresponding column headings.
+    for (const table of $$('.table-wrap table')) {
+      const headers = Array.from(table.rows[0]?.cells || [], cell => cell.querySelector('b')?.textContent || cell.textContent);
+      for (const row of Array.from(table.rows).slice(1)) {
+        for (const cell of row.cells) cell.dataset.heading = headers[cell.cellIndex] || '';
+      }
+    }
+  } catch (e) {
     if (e.status === 401) { state.me = null; return go(`${loginFor(portalOfPath(route.path))}?next=${encodeURIComponent(location.hash)}`); }
     app.innerHTML = h`<div class="empty">${e.message}</div>`;
   }
