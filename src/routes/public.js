@@ -1,3 +1,4 @@
+import { rateLimit } from '../lib/security.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { query } from '../db/pool.js';
@@ -174,6 +175,16 @@ r.get('/lawyers/:id/slots', ah(async (req, res) => {
   const { rowCount } = await query(`SELECT 1 FROM lawyer_profiles WHERE user_id = $1 AND verification_status = 'verified'`, [req.params.id]);
   if (!rowCount) throw notFound('Lawyer not found.');
   res.json({ date: day, slots: await slotsForDay({ query }, req.params.id, day) });
+}));
+
+
+r.post('/contact', rateLimit({ windowMs: 900000, max: 5 }), ah(async (req, res) => {
+  const body = req.body || {};
+  const email = v.email(v.str(body.email, 'Email', { max: 254 }));
+  const subject = v.str(body.subject, 'Subject', { max: 120 });
+  const message = v.str(body.message, 'Message', { max: 3000 });
+  await query('INSERT INTO support_requests(email, subject, message) VALUES ($1,$2,$3)', [email, subject, message]);
+  res.status(201).json({ ok: true });
 }));
 
 export default r;

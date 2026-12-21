@@ -93,6 +93,7 @@ function showClientAdvocateModal() {
     <button class="sheet-close" aria-label="Close">×</button>
     <p class="eyebrow">Account type</p><h2 id="account-surface-title">You’re signed in as a Client</h2>
     <p class="muted">Advocate profiles are managed in a separate workspace. Sign out to create or sign in to an Advocate account.</p>
+    ${raw(workspacePreview())}
     <div class="row" style="margin-top:18px"><button class="btn" id="modal-signout">Sign out</button><button class="btn ghost" id="modal-close">Stay signed in</button></div>
   </div>`;
   document.body.append(sheet);
@@ -217,19 +218,19 @@ function loadGoogleMaps() {
   return googleMapsPromise;
 }
 const ISSUE_HINTS = [
-  ['rent|landlord|tenant|deposit|evict', ['rent', 'property']],
-  ['divorce|maintenance|custody|marriage', ['family']],
-  ['fir|arrest|bail|police|criminal', ['criminal']],
-  ['job|salary|termination|employment', ['employment', 'labour']],
-  ['consumer|refund|product|service', ['consumer']],
-  ['company|startup|shareholder|business', ['corporate']],
-  ['will|inheritance|property|land', ['property', 'succession']],
+  [/\b(landlords?|tenants?|deposits?|flats?|rent(al|ing)?|evict(ion)?)\b/i, 'property'],
+  [/\b(divorce|maintenance|custody|marriage)\b/i, 'family'],
+  [/\b(job|salary|fired|termination|employment|wages|laid off)\b/i, 'employment'],
+  [/\b(fir|arrest|bail|police|criminal)\b/i, 'criminal'],
+  [/\b(consumer|refund|product|service)\b/i, 'consumer'],
+  [/\b(company|startup|shareholder|business)\b/i, 'corporate'],
+  [/\b(intellectual property|copyright|trademark|patent)\b/i, 'ip'],
+  [/\b(wills?|inheritance|succession)\b/i, 'wills'],
+  [/\b(property|land|real estate)\b/i, 'property'],
 ];
 function suggestIssue(text, specializations) {
-  const lower = String(text || '').toLowerCase();
-  const hit = ISSUE_HINTS.find(([pattern]) => new RegExp(pattern).test(lower));
-  if (!hit) return null;
-  return specializations.find((s) => hit[1].some((key) => `${s.slug} ${s.name}`.toLowerCase().includes(key))) || null;
+  const hit = ISSUE_HINTS.find(([pattern]) => pattern.test(text));
+  return hit && specializations.find(s => s.slug === hit[1]);
 }
 function waitlistMarkup(city, s) {
   return h`<div class="waitlist card" style="margin-top:18px"><h3>Get notified when a match is available</h3><p class="small muted">Leave your email and we’ll let you know when a verified advocate joins this area.</p>
@@ -250,14 +251,16 @@ async function viewSearch({ params }) {
     language: params.get('language') || '', mode: params.get('mode') || '', maxFee: params.get('maxFee') || '',
     minRating: params.get('minRating') || '', sort: params.get('sort') || 'distance', q: params.get('q') || '',
   };
+  const searchHash = location.hash;
   const { places } = await api(`/places?city=${meta.defaultCity}`);
+  if (location.hash !== searchHash) return;
   const city = meta.cities.find((c) => c.slug === meta.defaultCity);
   const opt = (v, label, cur) => h`<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${label}</option>`;
 
   app.innerHTML = h`
     <section class="page-head">
       <h1>Find a lawyer near you</h1>
-      <p class="muted">${raw(isDemo() ? h`${state.meta.counts.lawyers} fictional sample profiles in ${city.name} (demo). Fees are shown before you book.` : h`${state.meta.counts.lawyers} verified advocates in ${city.name}. Fees are shown before you book.`)}</p>
+      <p class="muted">${raw(isDemo() ? h`${state.meta.counts.lawyers} fictional sample profiles in ${city.name} (demo). Fees are shown before you book.` : !meta.counts.lawyers ? 'Explore sample profiles while we verify the first advocates in Mumbai.' : h`${state.meta.counts.lawyers} verified advocates in ${city.name}. Fees are shown before you book.`)}</p>
       <form id="search" class="searchbar glass" autocomplete="off">
         <div><label for="area">Area</label>
           <input id="area" name="area" list="places" placeholder="e.g. Bandra West, Andheri, Fort" value="${s.lat ? '' : s.area}" />
@@ -285,7 +288,7 @@ async function viewSearch({ params }) {
       </div>
     </section>
     <div class="results-head"><div id="summary" class="muted">Searching…</div><div class="small muted">Fees shown per session. LawyerUp adds a ${meta.platformFeePercent}% service fee at checkout.</div></div>
-    <div class="results"><div id="list"><div class="spinner"></div></div><div id="map" aria-label="Map of lawyers"></div></div>`;
+    <div class="results"><div id="list"><div role="status" aria-label="Searching" class="search-skeleton"></div></div><div id="map" aria-label="Map of lawyers"></div></div>`;
 
   const form = $('#search');
   const submit = () => {
@@ -319,18 +322,99 @@ async function viewSearch({ params }) {
   const qs = new URLSearchParams(Object.entries(s).filter(([, v]) => v));
   let data;
   try { data = await api(`/lawyers?city=${meta.defaultCity}&${qs}`); }
-  catch (e) { $('#list').innerHTML = h`<div class="empty">${e.message}</div>`; $('#summary').textContent = ''; return; }
+  catch (e) { if (location.hash !== searchHash) return; $('#list').innerHTML = h`<div class="empty">${e.message}</div>`; $('#summary').textContent = ''; return; }
 
+  if (location.hash !== searchHash) return;
   $('#summary').innerHTML = h`<b>${data.count}</b> lawyer${data.count === 1 ? '' : 's'} within ${data.radiusKm} km of ${data.centre.label}`;
+  if (!meta.counts.lawyers && !data.count) {
+    $('#summary').innerHTML = h`No verified matches within ${data.radiusKm} km of ${data.centre.label}. <button class="link" id="jump-waitlist">Get notified</button>`;
+    $('#jump-waitlist').onclick = () => $('#waitlist-form input').focus();
+  }
   $('#list').innerHTML = data.count ? data.lawyers.map(lawyerCard).join('')
     : state.meta.counts.lawyers === 0
-      ? h`<div class="empty">We're verifying the first advocates in ${city.name} right now, so there's no one to book just yet.${raw(waitlistMarkup(city.name, s))}</div>`
+      ? h`<div class="empty">${raw(waitlistMarkup(city.name, s))}</div>`
       : h`<div class="empty">No verified lawyers match in this radius.<br/><button class="btn ghost sm" id="widen" style="margin-top:12px">Search within 50 km</button></div>`;
+  if (!data.count && !meta.counts.lawyers && city.slug === 'mumbai') {
+    $('#list').insertAdjacentHTML('afterbegin',sampleList(data,s));
+  }
   $('#widen')?.addEventListener('click', () => { form.radiusKm.value = '50'; submit(); });
   if (!data.count && state.meta.counts.lawyers === 0) bindWaitlist(city.slug, s);
   $$('#list [data-compare]').forEach((cb) => cb.addEventListener('change', () => toggleCompare(data.lawyers.find((l) => l.id === cb.dataset.compare), cb)));
+  // Bound availability requests to the first visible results.
+  for (const el of $$('#list [data-next-slot]').slice(0, 4)) {
+    api(`/lawyers/${el.dataset.nextSlot}/slots?date=${istDay(Date.now())}`).then(({slots}) => {
+      const next = slots.find(slot => slot.available && Date.parse(slot.startsAt) > Date.now());
+      if (next) el.textContent = 'Next slot today · ' + fmtTime(next.startsAt) + ' IST';
+    }).catch(() => {}); // The profile calendar remains available.
+  }
   await renderMap(data);
   renderCompareTray();
+}
+
+// Fictional previews stay out of the directory, verification and payment APIs.
+const samples = [
+  ['Ananya Desai','Bandra West',19.06,72.83,'property rera',1500,'Marathi',8,'Sale agreements, rental deposits and delayed possession'],
+  ['Kabir Shah','Andheri West',19.136,72.827,'corporate ip',2500,'Gujarati',11,'Founder agreements, trademarks and licensing'],
+  ['Neha Rao','Powai',19.117,72.906,'employment cyber',1200,'Kannada',6,'Unpaid wages, termination and online fraud'],
+  ['Arjun Kulkarni','Fort',18.935,72.835,'civil criminal',2000,'Marathi',12,'Civil claims, court procedure and bail applications'],
+  ['Isha Mehta','Bandra West',19.055,72.835,'family divorce',1800,'Gujarati',9,'Parenting arrangements, maintenance and separation'],
+  ['Sameer Khan','Andheri East',19.115,72.868,'consumer motor-accident',1000,'Urdu',5,'Refund disputes and accident compensation'],
+  ['Mira Iyer','Powai',19.12,72.908,'tax wills',3500,'Tamil',14,'Estate planning, succession and tax notices'],
+  ['Rohan Patil','Fort',18.932,72.836,'banking cheque-bounce',1500,'Marathi',7,'Loan disputes and dishonoured cheques'],
+].map(([name,area,lat,lng,issues,fee,language,years,bio],id) =>
+  ({id,name,area,lat,lng,issues:issues.split(' '),fee,years,bio,languages:['English','Hindi',language]}));
+
+function sampleSlots(id) {
+  const now = Date.now();
+  const midnight = Date.parse(istDay(now) + 'T00:00:00+05:30');
+  return [0,1,2].flatMap(day => [10,14,17].map(hour =>
+    midnight + (day*24 + hour + (id%3)/2)*3600000)).filter(time => time > now);
+}
+
+function sampleList(data, s) {
+  const {lat,lng} = data.centre;
+  const matches = samples.map(p => ({...p, km:111.2*Math.hypot(p.lat-lat,(p.lng-lng)*0.945)}))
+    .filter(p => p.km <= data.radiusKm && (!s.specialization || p.issues.includes(s.specialization))
+      && (!s.language || p.languages.includes(s.language)) && (!s.maxFee || p.fee <= Number(s.maxFee))
+      && !Number(s.minRating) && [p.name,p.area,p.bio].join(' ').toLowerCase().includes(s.q.trim().toLowerCase()))
+    .sort((a,b) => s.sort === 'fee' ? a.fee-b.fee : s.sort === 'experience' ? b.years-a.years : a.km-b.km);
+  if (!matches.length) return '<p><a href="#/sample/0">Try a sample booking in Bandra West</a></p>';
+  return h`<section class="samples"><h2>Try a sample booking</h2>
+    <p class="muted small">Fictional Mumbai profiles. No appointments or payments will be made.</p>
+    ${matches.map(p => raw(h`<article class="lawyer-card">
+      ${raw(avatar(p))}<div><span class="pill dim">Sample profile</span>
+      <h3><a href="#/sample/${p.id}">${p.name}</a></h3>
+      <p class="small">${p.area} · ${p.years} years · ${p.languages.join(', ')}</p>
+      <p>${p.bio}</p><b class="small">Next sample slot · ${fmtDateTime(sampleSlots(p.id)[0])} IST</b></div>
+      <div class="price"><b>${rupees(p.fee*100)}</b><span class="small">30 minutes</span>
+      <a class="btn sm" href="#/sample/${p.id}">Preview booking</a></div></article>`))}
+  </section>`;
+}
+
+function viewSample({path}) {
+  const p = samples[Number(path.split('/').pop())];
+  if (!p) return go('#/find');
+  const slots = sampleSlots(p.id);
+  const fee = p.fee * 100;
+  const service = Math.round(fee * state.meta.platformFeePercent / 100);
+  app.innerHTML = h`<section class="preview card">
+    <a href="#/find">← Find a lawyer</a>
+    <p class="eyebrow">Sample profile · Fictional advocate</p>
+    <h1>${p.name}</h1><p>${p.area}, Mumbai · ${p.years} years · ${p.languages.join(', ')}</p>
+    <p>${p.bio}</p><span class="pill dim">Bar Council check · Illustration only</span>
+    <details><summary>Sample review</summary><p>“I left with a clear list of documents to gather and a plan for the next conversation.”</p></details>
+    <h2>Choose a time</h2><p>30 minutes · India time · No real reservation or charge</p>
+    <div class="slot-choices">${slots.map(time => raw(h`<button class="btn ghost sm" aria-pressed="false" data-slot="${time}">${fmtDateTime(time)}</button>`))}</div>
+    <div id="preview-total" aria-live="polite"></div></section>`;
+  const total = $('#preview-total');
+  $$('[data-slot]').forEach(button => button.onclick = () => {
+    $$('[data-slot]').forEach(b => b.setAttribute('aria-pressed',String(b === button)));
+    total.innerHTML = receipt({name:p.name, session_minutes:30, price:{fee_paise:fee, platform_fee_paise:service,total_paise:fee+service}})
+      + '<button class="btn" id="try-booking">Confirm sample booking</button>';
+    $('#try-booking').onclick = () => {
+      total.innerHTML = h`<div class="notice success"><b>Preview complete · ${button.textContent}</b><br>No appointment was booked and no payment was taken.</div>`;
+    };
+  });
 }
 
 function lawyerCard(l) {
@@ -345,6 +429,7 @@ function lawyerCard(l) {
       <div class="chips">${l.specializations.map((s) => raw(h`<span class="chip">${s.name}</span>`))}</div>
       <div class="meta" style="margin:8px 0 0">${l.languages.join(', ')} · ${l.modes.map((m) => MODE[m]).join(' / ')}</div>
       <div class="small muted" style="margin-top:5px">Enrolled with ${l.bar_council} · Verified</div>
+      <b class="small" data-next-slot="${l.id}"></b>
     </div>
     <div class="price">
       <div><b>${rupees(l.fee_paise)}</b><div class="small muted">per ${l.session_minutes} min</div></div>
@@ -973,18 +1058,18 @@ async function viewProfile() {
           <div class="settings-card-head"><div><h2>Personal details</h2><p class="muted">These details are used for consultations and account notices.</p></div>${raw(avatar(me, 'lg'))}</div>
           <form id="account-form">
             <div class="field"><label for="profile-name">Full name</label><input id="profile-name" name="name" value="${me.name}" minlength="2" maxlength="120" required autocomplete="name" /></div>
-            <div class="field"><label for="profile-phone">Mobile number</label><input id="profile-phone" name="phone" value="${me.phone || ''}" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit mobile" /><div class="hint">Used only for consultation contact. Phone verification will be added with SMS/WhatsApp delivery.</div></div>
+            <div class="field"><label for="profile-phone">Mobile number</label><input id="profile-phone" name="phone" value="${me.phone || ''}" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit mobile" /><div class="hint">Used only for consultation contact.</div></div>
             <button class="btn" id="account-save">Save changes</button>
           </form>
         </section>
 
-        <section class="card settings-card">
+        ${raw(state.meta.kycProvider === 'sandbox' ? '' : h`<section class="card settings-card">
           <div class="settings-card-head"><div><h2>Identity verification</h2><p class="muted">Required before booking a consultation.</p></div><span class="pill ${kycClass}">${kycLabel}</span></div>
           ${raw(kycStatus === 'verified'
-            ? h`<div class="notice success"><b>${state.meta.kycProvider === 'sandbox' && !isDemo() ? 'Test verification complete' : 'Identity verified'}</b><br/><span class="small">${state.meta.kycProvider === 'sandbox' && !isDemo() ? 'A production identity partner is not connected on this deployment yet.' : 'Your identity status is up to date.'}</span></div>`
-            : h`<div class="notice"><b>Use a secure identity partner</b><br/><span class="small">LawyerUp never asks for or stores your Aadhaar number or document. The current ${state.meta.kycProvider === 'sandbox' ? 'sandbox check is for testing only.' : 'identity provider will return a verification result.'}</span></div>`)}
+            ? '<p>Your identity status is up to date.</p>'
+            : '<p>LawyerUp never asks for or stores your Aadhaar number or document.</p>')}
           ${raw(kycStatus === 'verified' ? '' : '<button class="btn" id="kyc-start" type="button" style="margin-top:14px">Start identity check</button>')}
-        </section>
+        </section>`)}
 
         <section class="card settings-card">
           <h2>Email address</h2>
@@ -1813,6 +1898,8 @@ async function viewAdmin({ params }) {
         <td class="small">${l.email}<br>${l.phone}</td><td><span class="pill ${l.kyc_status === 'verified' ? 'solid' : 'dim'}">${l.kyc_status.replace('_', ' ')}</span></td>
         <td>${raw(status === 'pending' ? h`<div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-v="${l.id}" data-d="verified">Approve</button><button class="btn ghost sm" data-v="${l.id}" data-d="rejected">Reject</button></div>` : h`<span class="small muted">${l.verification_note || ''}</span>`)}</td></tr>`))}
       </table></div>` : '<div class="empty">Nothing here.</div>')}`;
+  app.insertAdjacentHTML('beforeend','<section class="section"><h2>Support inbox</h2><div id="support-inbox"></div></section>');
+  loadSupport($('#support-inbox'));
   $$('.tabs button').forEach((b) => b.addEventListener('click', () => go(`#/admin?status=${b.dataset.s}`)));
   $$('[data-v]').forEach((b) => b.addEventListener('click', async () => {
     const note = b.dataset.d === 'rejected' ? prompt('Reason shown to the lawyer:') : '';
@@ -1825,7 +1912,7 @@ async function viewAdmin({ params }) {
 // ------------------------------------------------------------------ marketing pages
 const FAQ = [
   ['How much does a consultation cost?', 'Each advocate sets their own fee for a fixed session length, shown on their profile and in search results. LawyerUp adds a 10% service fee, and the total is shown before you pay. There is nothing else to pay for the consultation itself.'],
-  ['How do I know a lawyer is genuine?', 'Before a profile goes live, our team checks the advocate\'s enrolment number with their State Bar Council. Only verified advocates appear in search.'],
+  ['How do I know a lawyer is genuine?', 'Before a profile goes live, our team checks the advocate\'s enrolment number with their State Bar Council. Only verified advocates can accept bookings. Sample profiles are fictional.'],
   ['What happens after I book?', 'You get a confirmation straight away. For video consultations a private meeting link appears in your booking; for phone consultations the lawyer calls your registered number; for in-person meetings you\'ll see the office address. You can message your lawyer once the booking is confirmed.'],
   ['Can I cancel?', 'Yes. Cancel at least 4 hours before the start for a full refund, or later for a 50% refund. If your lawyer cancels, you always get a full refund.'],
   ['Should I share documents or ID?', 'Not on LawyerUp at this stage. Keep the topic you enter general, and share confidential documents only through a channel your lawyer confirms. We never ask for your Aadhaar number.'],
@@ -1843,12 +1930,28 @@ function policyList() {
   </ul>`;
 }
 
-function receipt(l) {
+function calculator() {
+  return h`<div class="calculator">
+    <label>Example consultation
+      <input type="range" min="500" max="5000" step="250" value="1500" aria-valuetext="₹1,500">
+    </label>
+    <div aria-live="polite">${raw(receipt(null))}</div>
+  </div>`;
+}
+app.addEventListener('input', e => {
+  if (!e.target.matches('.calculator input')) return;
+  const amount = e.target.valueAsNumber * 100;
+  e.target.setAttribute('aria-valuetext', rupees(amount));
+  $('[aria-live]',e.target.closest('.calculator')).innerHTML = receipt(null, amount);
+});
+
+function receipt(l, amount = 150000) {
+  const service = Math.round(amount * state.meta.platformFeePercent / 100);
   return h`<div class="receipt" aria-label="Example fee breakdown">
-    <div class="small muted" style="margin-bottom:6px">${l ? `${l.name}, ${l.session_minutes}-minute consultation` : 'Example consultation'}</div>
-    <div class="line"><span>Consultation fee</span><span class="num">${rupees(l?.price.fee_paise ?? 150000)}</span></div>
-    <div class="line"><span>LawyerUp service fee (${state.meta.platformFeePercent}%)</span><span class="num">${rupees(l?.price.platform_fee_paise ?? 15000)}</span></div>
-    <div class="total"><span>You pay</span><b class="num">${rupees(l?.price.total_paise ?? 165000)}</b></div>
+    <div class="small muted" style="margin-bottom:6px">${l ? `${l.name}, ${l.session_minutes}-minute consultation` : 'Fee breakdown'}</div>
+    <div class="line"><span>Consultation fee</span><span class="num">${rupees(l?.price.fee_paise ?? amount)}</span></div>
+    <div class="line"><span>LawyerUp service fee (${state.meta.platformFeePercent}%)</span><span class="num">${rupees(l?.price.platform_fee_paise ?? service)}</span></div>
+    <div class="total"><span>You pay</span><b class="num">${rupees(l?.price.total_paise ?? (amount + service))}</b></div>
   </div>`;
 }
 
@@ -1867,6 +1970,7 @@ async function viewHome() {
     api(`/places?city=${m.defaultCity}`),
     api(`/lawyers?city=${m.defaultCity}&radiusKm=50&sort=rating`).catch(() => ({ lawyers: [] })),
   ]);
+  if (parseHash().path !== '/') return;
   const featured = top.lawyers.slice(0, 3);
   const hero = top.lawyers.find((l) => l.modes.includes('video') && l.fee_paise <= 200000) || featured[0];
   const specs = m.specializations;
@@ -1875,7 +1979,7 @@ async function viewHome() {
     <section class="hero"><div class="wrap hero-grid">
       <div>
         <h1 class="display">Talk to the right lawyer. Know the fee first.</h1>
-        <p class="lede">LawyerUp lists verified advocates across Mumbai with their fee, session length and open times, so you can book a consultation in a few minutes.</p>
+        <p class="lede">${m.counts.lawyers ? 'Compare verified Mumbai advocates, fees and open times before you book.' : 'Explore sample consultations in Mumbai, see the full cost and get notified when a verified advocate matches your search.'}</p>
         ${raw(isDemo() ? '<p class="small muted" style="margin-top:-8px">You\'re viewing a product demo. Every lawyer here is a fictional sample, and nothing you book is real.</p>' : '')}
         <form class="hero-search glass" id="hero-search" autocomplete="off">
           <label class="field-inline"><span>Area</span><input name="area" list="hero-places" placeholder="e.g. Bandra West" /></label>
@@ -1899,14 +2003,14 @@ async function viewHome() {
           <div class="small muted">${hero.session_minutes}-minute ${MODE.video.toLowerCase()}</div>
           <div class="fee-figure">${rupees(hero.price.total_paise)}</div>
           <div class="caption">${rupees(hero.price.fee_paise)} consultation fee plus ${rupees(hero.price.platform_fee_paise)} service fee. Nothing added at checkout.</div>
-        </a></div>` : h`<div class="fee-stack"><div class="fee-card glass">${raw(receipt(null))}
+        </a></div>` : h`<div class="fee-stack"><div class="fee-card glass">${raw(calculator())}
           <p class="small muted" style="margin:12px 0 0">We're verifying the first advocates in Mumbai. Join the waitlist from Find a lawyer and we'll let you know when a match is available.</p></div></div>`)}
     </div></section>
 
     <section class="section"><div class="wrap">
       <div class="section-head"><h2>What do you need help with?</h2>
         <p>Choose an area of law to see the advocates who practise it, nearest first.</p></div>
-      <nav class="areas" aria-label="Areas of law">${(specs.length ? specs : m.specializations.map((x) => ({ ...x, lawyer_count: 0 }))).map((s) => raw(h`<a href="#/find?specialization=${s.slug}">${s.name}<span>${s.lawyer_count ? `${s.lawyer_count} ${s.lawyer_count === 1 ? 'lawyer' : 'lawyers'}` : 'Coming soon'}</span></a>`))}</nav>
+      <nav class="areas" aria-label="Areas of law">${(specs.length ? specs : m.specializations.map((x) => ({ ...x, lawyer_count: 0 }))).map((s) => raw(h`<a href="#/find?specialization=${s.slug}">${s.name}<span>${s.lawyer_count ? `${s.lawyer_count} ${s.lawyer_count === 1 ? 'lawyer' : 'lawyers'}` : 'Explore →'}</span></a>`))}</nav>
     </div></section>
 
     <section class="section" style="padding-top:0"><div class="wrap">
@@ -1914,7 +2018,7 @@ async function viewHome() {
         <div><h2>The fee you see is the fee you pay.</h2>
           <p class="lede" style="font-size:17px">Every advocate sets their own price for a fixed session. We add a ${m.platformFeePercent}% service fee and show the total before you pay.</p>
           ${raw(policyList())}</div>
-        ${raw(receipt(hero))}
+        ${raw(hero ? calculator() : h`<div class="card preview"><p class="eyebrow">Sample consultation</p><h3>Property &amp; real estate</h3><p>Bandra West · 30 minutes</p><a class="btn" href="#/sample/0">Try a booking</a></div>`)}
       </div>
     </div></section>
 
@@ -1972,6 +2076,9 @@ function viewHow({ params }) {
       <section class="page-hero" style="padding-top:140px"><h1 class="display">How LawyerUp works</h1>
         <p class="lede">From a search to a confirmed consultation in a few minutes, with the price clear at every step.</p></section>
       ${raw(stepsBlock(CLIENT_STEPS))}
+      <section class="preview card"><p class="eyebrow">Sample booking</p>
+        <h2>Property consultation · 30 min</h2><p>Ananya Desai · Bandra West · ${fmtDateTime(sampleSlots(0)[0])} IST</p>
+        <a class="btn" href="#/sample/0">Choose a sample time</a></section>
       <section class="section" id="fees"><div class="fees-panel glass">
         <div><h2>Fees and refunds</h2>
           <p class="lede" style="font-size:17px">Advocates set their own fee for a fixed session length. LawyerUp adds a ${state.meta.platformFeePercent}% service fee, and you see the total before you pay.</p>
@@ -1992,13 +2099,22 @@ function viewHow({ params }) {
   if (params.get('s')) setTimeout(() => document.getElementById(params.get('s'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
 }
 
+function workspacePreview() {
+  return `<details class="preview workspace-example"><summary>Preview the advocate workspace</summary>
+    <p class="eyebrow">Sample schedule · Monday</p>
+    <div><b>10:00 am</b> Video consultation · 30 min</div>
+    <div><b>11:30 am</b> Court appearance · Blocked</div>
+    <div><b>4:00 pm</b> Open for bookings</div>
+    <p>To get started, add your enrolment details, practice areas and fees. Set weekly hours before submitting your profile for review.</p></details>`;
+}
 function viewForLawyers() {
   const m = state.meta;
   app.innerHTML = h`
     <div class="wrap">
       <section class="page-hero" style="padding-top:140px"><h1 class="display">Practise on your own terms.</h1>
         <p class="lede">Reach clients in your city who are ready to book. You set the fee, the hours and how you consult. They pay before the session.</p>
-        <div class="row" style="max-width:460px;margin-top:8px"><a class="btn lg" href="#/lawyer/signup">Create a lawyer profile</a><a class="btn lg ghost" href="#/lawyer/login">Sign in</a></div></section>
+        <div class="row" style="max-width:460px;margin-top:8px"><a class="btn lg" href="#/lawyer/signup">Create a lawyer profile</a><a class="btn lg ghost" href="#/lawyer/login">Sign in</a></div>
+        ${raw(workspacePreview())}</section>
       <section class="section" style="padding-top:20px"><div class="trust">
         <div>${raw(ICON.receipt)}<h3>Keep your full fee</h3><p>Clients pay a ${m.platformFeePercent}% service fee on top of your price. Your consultation fee is yours.</p></div>
         <div>${raw(ICON.clock)}<h3>Your calendar</h3><p>Publish weekly hours, block court days, and choose 15 to 60-minute sessions. Double bookings can't happen.</p></div>
@@ -2039,7 +2155,7 @@ const viewHelp = () => {
   app.innerHTML = h`<div class="wrap"><section class="page-hero" style="padding-top:140px"><h1 class="display">Help</h1><p class="lede">Answers for clients, advocates and payments.</p></section>
     <div class="tabs help-tabs"><button class="on" data-help="clients">Clients</button><button data-help="advocates">Advocates</button><button data-help="payments">Payments &amp; refunds</button></div>
     <div id="help-faq">${raw(faqList(FAQ_CLIENT))}</div>
-    <div class="notice" style="margin:40px 0 80px;max-width:860px">Can't find what you need? Write to ${state.meta.supportEmail ? `<a href="mailto:${state.meta.supportEmail}">${state.meta.supportEmail}</a>` : 'support'} and include your booking date if it's about a consultation.</div></div>`;
+    <div class="notice" style="margin:40px 0 80px;max-width:860px">Can't find what you need? <a href="#/contact">Contact support</a> and include your booking date if it's about a consultation.</div></div>`;
   const sets = { clients: FAQ_CLIENT, advocates: FAQ_ADVOCATES, payments: FAQ_PAYMENTS };
   $$('.help-tabs button').forEach((b) => b.addEventListener('click', () => { $$('.help-tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('#help-faq').innerHTML = faqList(sets[b.dataset.help]); }));
 };
@@ -2048,7 +2164,7 @@ const viewPrivacy = () => prosePage('Privacy', 'How LawyerUp handles your inform
   <h2>What we collect</h2><ul><li>Your name, email address and mobile number, to create your account.</li><li>Your bookings, payments and the messages you exchange with your lawyer.</li><li>For advocates: enrolment details and profile information you choose to publish.</li></ul>
   <h2>What we don't collect</h2><p>We never ask for your Aadhaar number, and we don't store card details. Identity checks and payments are handled by licensed partners who give us only a confirmation.</p>
   <h2>Who can see your messages</h2><p>Only you and the lawyer you booked. LawyerUp staff can't read consultation messages.</p>
-  <h2>Your choices</h2><p>You can ask us to export or delete your account data at any time by writing to privacy@lawyerup.dev.</p>`, true);
+  <h2>Your choices</h2><p>You can ask us to export or delete your account data at any time through the <a href="#/contact">contact form</a>.</p>`, true);
 
 const viewTerms = () => prosePage('Terms', 'The basics of using LawyerUp.', `
   <h2>Consultations</h2><p>A consultation is a paid session with an independent advocate. LawyerUp provides the booking service and doesn't give legal advice.</p>
@@ -2062,7 +2178,7 @@ const viewRefunds = () => prosePage('Cancellation and refunds', 'What happens to
   <h2>Rescheduling</h2><p>You can move a confirmed consultation to another open time with the same advocate up to ${state.meta.freeCancelHours} hours before it starts, at no cost, up to twice.</p>
   <h2>How refunds are paid</h2><p>Refunds go back to the card, UPI account or bank account you paid with. They are started straight away and usually reach you in 5 to 7 working days, depending on your bank.</p>
   <h2>Double payments</h2><p>If you're charged twice for the same booking, the extra payment is refunded in full automatically.</p>
-  <h2>Questions</h2><p>Email ${state.meta.supportEmail ? `<a href="mailto:${state.meta.supportEmail}">${state.meta.supportEmail}</a>` : "us through the Help page"} with your booking details.</p>`, true);
+  <h2>Questions</h2><p><a href="#/contact">Contact support</a> with your booking details.</p>`, true);
 
 const viewPricing = () => prosePage('Pricing', 'What a consultation costs, and who sets the price.', `
   <h2>The advocate's fee</h2><p>Each advocate sets their own fee for a fixed-length session (for example, ₹1,500 for 30 minutes). You see it on their profile before you book.</p>
@@ -2071,19 +2187,49 @@ const viewPricing = () => prosePage('Pricing', 'What a consultation costs, and w
   <h2>Payments</h2><p>Payments are processed securely by Razorpay in Indian rupees. You can pay by UPI, card or net banking. LawyerUp never sees or stores your card details.</p>`, true);
 
 const viewContact = () => {
-  const support = state.meta.supportEmail
-    ? `<a href="mailto:${state.meta.supportEmail}">${state.meta.supportEmail}</a>`
-    : '<a href="#/help">the Help centre</a>';
-  return prosePage('Contact us', 'We usually reply within one working day.', `
-  <h2>Email</h2><p>For bookings, payments, refunds and anything else, contact ${support}.</p>
-  <h2>Advocates</h2><p>For profile or verification questions, contact ${support} and include <b>Advocate</b> in the subject.</p>
-  <h2>Where we are</h2><p>LawyerUp, Mumbai, Maharashtra, India.</p>
-  <h2>Legal help</h2><p>LawyerUp is a booking service, not a law firm, and our team can't give legal advice. For that, book a consultation with an advocate.</p>`, true);
+  prosePage('Contact us', 'Get help with a booking, payment, refund or advocate profile.', h`
+    <form id="contact" class="card preview">
+      <label class="field">Your email<input name="email" type="email" maxlength="254" autocomplete="email" value="${state.me?.email || ''}" required></label>
+      <label class="field">Subject<input name="subject" maxlength="120" required></label>
+      <label class="field">Message<textarea name="message" rows="5" maxlength="3000" required></textarea></label>
+      <p class="small">Include the booking date if relevant. Leave out case details, ID numbers and payment information. Our team can help with LawyerUp but cannot give legal advice.</p>
+      <button class="btn">Send message</button><div role="status"></div>
+    </form>`);
+  $('#contact').onsubmit = async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const button = $('button',form);
+    button.disabled = true;
+    try {
+      await api('/contact',{method:'POST',body:Object.fromEntries(new FormData(form))});
+      form.innerHTML = '<p role="status">Thanks, your message is in the LawyerUp support inbox.</p>';
+    } catch (err) {
+      $('[role=status]',form).textContent = err.message;
+      button.disabled = false;
+    }
+  };
 };
+
+async function loadSupport(container, before = '') {
+  try {
+    const {messages,more} = await api('/admin/support?before=' + before);
+    container.querySelector('button')?.remove();
+    container.insertAdjacentHTML('beforeend', h`${messages.map(m => raw(h`<details class="support-item">
+      <summary>${m.subject} · ${fmtDateTime(m.created_at)}</summary>
+      <b>${m.email}</b><p>${m.message}</p></details>`))}
+      ${messages.length ? '' : 'No messages yet.'}
+      ${raw(more ? '<button class="btn ghost sm">Older messages</button>' : '')}`);
+    if (more) $('button',container).onclick = e => {
+      e.target.disabled = true;
+      loadSupport(container,messages.at(-1).id);
+    };
+  } catch (err) { toast(err.message,true); }
+}
 
 // ------------------------------------------------------------------ router
 const MARKETING = new Set(['/', '/how-it-works', '/for-lawyers', '/about', '/help', '/privacy', '/terms', '/refunds', '/pricing', '/contact']);
 const routes = [
+  [/^\/sample\/\d+$/, viewSample],
   [/^\/$/, viewHome], [/^\/find$/, viewSearch], [/^\/how-it-works$/, viewHow], [/^\/for-lawyers$/, viewForLawyers],
   [/^\/about$/, viewAbout], [/^\/help$/, viewHelp], [/^\/privacy$/, viewPrivacy], [/^\/terms$/, viewTerms], [/^\/refunds$/, viewRefunds], [/^\/pricing$/, viewPricing], [/^\/contact$/, viewContact], [/^\/compare$/, viewCompare], [/^\/lawyers\/[\w-]+$/, viewLawyer], [/^\/checkout\/[\w-]+$/, viewCheckout],
   [/^\/bookings$/, viewBookings], [/^\/bookings\/[\w-]+$/, viewBooking], [/^\/profile$/, viewProfile], [/^\/login$/, viewLogin], [/^\/lawyer\/login$/, viewLawyerLogin], [/^\/lawyer\/signup$/, viewLawyerSignup], [/^\/admin\/login$/, viewAdminLogin], [/^\/forgot-password$/, viewForgotPassword], [/^\/complete-profile$/, viewCompleteProfile], [/^\/register$/, viewRegister],
@@ -2094,7 +2240,9 @@ const routes = [
   [/^\/practice\/profile$/, viewPracticeProfile],
 ];
 
+history.scrollRestoration = 'manual';
 async function render() {
+  window.scrollTo({top:0, left:0, behavior:'instant'});
   state.timers.forEach(clearInterval); state.timers = [];
   $('#nav').classList.remove('open'); $('.menu-toggle').setAttribute('aria-expanded', 'false');
   const route = parseHash();
@@ -2110,7 +2258,7 @@ async function render() {
     if (e.status === 401) { state.me = null; return go(`${loginFor(portalOfPath(route.path))}?next=${encodeURIComponent(location.hash)}`); }
     app.innerHTML = h`<div class="empty">${e.message}</div>`;
   }
-  window.scrollTo(0, 0);
+
 }
 
 (async function boot() {

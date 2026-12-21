@@ -150,3 +150,11 @@ admin.get('/stats', ah(async (_req, res) => {
       (SELECT COALESCE(sum(amount_paise - refunded_paise),0) FROM payments WHERE status IN ('captured','refunded'))::int AS gmv_paise`);
   res.json({ stats: s });
 }));
+
+admin.get('/support', ah(async (req, res) => {
+  const before = req.query.before || null;
+  if (before && !/^\d{1,18}$/.test(before)) throw badRequest('Invalid page.');
+  const { rows } = await query(
+    'SELECT * FROM support_requests WHERE ($1::bigint IS NULL OR id < $1) ORDER BY id DESC LIMIT 26', [before]);
+  res.set('Cache-Control', 'no-store').json({ messages: rows.slice(0, 25), more: rows.length > 25 });
+}));

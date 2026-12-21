@@ -287,15 +287,6 @@ label.chip input { position: absolute; opacity: 0; pointer-events: none; }
 .fee-stack { position: relative; }
 .fee-stack .ghost-card { position: absolute; inset: 22px -18px -22px 18px; border-radius: var(--r-xl); z-index: -1; opacity: 0.7; }
 
-/* one orchestrated load moment */
-@media (prefers-reduced-motion: no-preference) {
-  .hero .display, .hero .lede, .hero-search, .hero-note { animation: rise 0.9s var(--ease) both; }
-  .hero .lede { animation-delay: 0.08s; } .hero-search { animation-delay: 0.16s; } .hero-note { animation-delay: 0.24s; }
-  .fee-stack { animation: float-in 1.2s var(--ease) 0.2s both; }
-}
-@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes float-in { from { opacity: 0; transform: translateY(24px) scale(0.97); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
-
 /* practice areas index */
 .areas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 .areas a { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 18px 4px; border-bottom: 1px solid var(--line); text-decoration: none; font-size: 16px; font-weight: 500; letter-spacing: -0.015em; transition: padding 0.2s var(--ease); }
@@ -985,4 +976,50 @@ label.chip:has(input:checked), .pill.solid, .side-nav a.on, .badge {
   .bar { border-radius: 20px; }
   .nav { border-color: rgba(255,255,255,.86); background: linear-gradient(145deg, rgba(255,255,255,.78), rgba(255,255,255,.52)); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); }
   .hero-search { border-radius: 24px; }
+}
+
+.hero .fee-card, .hero .hero-search, .preview.card { background: #fff; }
+.hero-note, .hero .muted, .calculator .muted { color: #384942; }
+.hero-search .btn, .slot-choices [aria-pressed="true"] { background: #096544; color: white; }
+.hero-search .btn::before { display: none; }
+.calculator label { font-size: 16px; font-weight: 600; }
+.calculator input[type=range] { display: block; width: 100%; padding: 0; margin: 8px 0; accent-color: var(--brand); cursor: pointer; box-shadow: none; }
+.calculator .receipt { padding: 0; box-shadow: none; }
+.samples h2 { font-size: 24px; }
+.samples .price { display: grid; justify-items: start; align-content: center; gap: 5px; }
+.preview { max-width: 680px; margin: 20px auto; display: grid; gap: 16px; }
+.preview.card { padding: clamp(18px, 4vw, 32px); }
+.preview p, .preview h1, .preview h2 { margin: 0; }
+.preview .btn, .preview .pill { justify-self: start; }
+.preview summary, .support-item summary { cursor: pointer; color: var(--brand-deep); font-weight: 600; }
+.slot-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+#preview-total { display: grid; gap: 18px; }
+.workspace-example { display: block; background: white; padding: 18px; border: 1px solid var(--line); border-radius: 16px; margin-left: 0; }
+.workspace-example div, .support-item { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.workspace-example b { display: inline-block; min-width: 90px; }
+.workspace-example p, .preview details p { margin-top: 14px; }
+.modal:has(.workspace-example) { max-height: 90dvh; overflow: auto; background: white; }
+.support-item { overflow-wrap: anywhere; }
+.support-item p { white-space: pre-wrap; }
+.search-skeleton { height: 160px; border-radius: 20px; background: linear-gradient(105deg,#edf2ef 30%,#fff 48%,#edf2ef 66%) 0 0 / 250% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .search-skeleton { animation: search-loading 1.3s linear infinite; }
+  .lawyer-card, .areas a { transition: transform .2s, box-shadow .2s; }
+  .lawyer-card:hover, .areas a:hover { transform: translateY(-3px); }
+  .faq details[open] p { animation: answer-in .2s ease-out; }
+}
+@keyframes search-loading { to { background-position: -200% 0; } }
+@keyframes answer-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (max-width: 640px) {
+  .samples .price { grid-column: 1 / -1; }
+  .hero .fee-card { padding: 20px; }
+  #waitlist-form { flex-wrap: wrap; }
+}
+@keyframes float-in { from { opacity: 0; transform: translateY(24px) scale(0.97); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+#jump-waitlist { background: none; border: 0; padding: 0; font: inherit; color: var(--brand-deep); cursor: pointer; text-decoration: underline; }
+#list:has(.samples) + #map { order: 0; }
+#list .empty:has(.waitlist) { padding: 8px 0; }
+@media (max-width: 640px) {
+  .samples .price { grid-template-columns: 1fr auto; padding-top: 12px; border-top: 1px solid var(--line); }
+  .samples .price a { grid-area: 1 / 2 / 3 / 3; }
 }
