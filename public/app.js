@@ -1301,7 +1301,7 @@ async function viewLawyerSignup({ params }) {
     fields.name.value = identity.name || '';
     $('#reg-btn').textContent = 'Submit profile for review';
   } else if (!state.meta.emailCodes) {
-    $('#reg').outerHTML = googleButton('#/lawyer/signup', 'Verify work email with Google', 'Use a separate email from your client account.') || '<a href="#/contact">Contact support about registration</a>';
+    $('#reg').outerHTML = googleButton('#/lawyer/signup', 'Verify with Google', 'Use a separate email from your client account.') || '<a href="#/contact">Contact support about registration</a>';
     $('.auth .or')?.remove();
     return;
   }
